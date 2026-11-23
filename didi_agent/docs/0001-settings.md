@@ -1,8 +1,8 @@
 # Especificação Técnica: Feature de Configurações (BLE & SQLite)
 
 - **ID do Documento:** `0001-settings`
-- **Versão:** `1.0.0`
-- **Data da Versão:** 2026-11-21
+- **Versão:** `1.0.1`
+- **Data da Versão:** 2026-11-23
 - **Status:** Aprovado / Especificação de Implementação
 - **Componentes Relacionados:** `src/bluetooth/`, `src/database/`, `src/audio/`
 
@@ -13,6 +13,8 @@
 O **Didi** é um assistente de voz inteligente executado em um Raspberry Pi 3. O dispositivo opera no modo *headless*, ou seja, **não possui interface gráfica (desktop) nem interface web**. Toda interação com o usuário ocorre por dois canais estritos:
 1. **Canal de Operação:** Comandos de voz iniciados pela *wake word* **"Didi"**.
 2. **Canal de Configuração:** Conexão Bluetooth Low Energy (BLE) com um aplicativo móvel dedicado para configuração inicial e ajustes do sistema.
+
+Para suportar ambientes onde o usuário possua múltiplos dispositivos Didi (ex: um na sala e outro no quarto), o sistema permite a personalização do **Nome do Dispositivo Bluetooth / Rede BLE** (*Device Name* / *Advertising Name*). Por padrão, o dispositivo adota o nome `Didi Assistant` (ou `Didi-<MAC_FINAL>`), mas pode ser renomeado pelo usuário a qualquer momento pelo aplicativo.
 
 As configurações aplicadas devem ser persistidas localmente em um banco de dados **SQLite** para garantir que persistam após reinicializações.
 
@@ -27,13 +29,13 @@ As configurações aplicadas devem ser persistidas localmente em um banco de dad
   - App Mobile conectado ao GATT Server do Didi.
 - **Fluxo Principal:**
   1. O app mobile solicita a leitura da característica GATT de configurações.
-  2. O Didi consulta o banco SQLite para obter as configurações salvas atualmente.
+  2. O Didi consulta o banco SQLite para obter as configurações salvas atualmente (incluindo o nome configurado do Bluetooth/dispositivo).
   3. O Didi detecta dinamicamente no sistema operacional (via ALSA / `arecord`, `aplay`):
      - Dispositivos de entrada de áudio (microfones) disponíveis.
      - Dispositivos de saída de áudio (P2/HDMI/USB) disponíveis.
   4. O Didi consulta a lista de idiomas suportados e as vozes TTS correspondentes.
   5. O Didi nunca expõe dados sensíveis (senhas ou chaves de API): retorna apenas booleanos indicando se a senha do Wi-Fi (`hasPassword`) e a chave do Gemini (`isConfigured`) já estão cadastradas.
-  6. O Didi retorna o payload JSON consolidado com os valores atuais e as opções disponíveis.
+  6. O Didi retorna o payload JSON consolidado com os valores atuais (incluindo `deviceName`) e as opções disponíveis.
   7. O app mobile exibe a tela de configurações preenchida para o usuário.
 
 ### UC02: Aplicação e Persistência de Configurações (POST / Escrita BLE)
@@ -43,6 +45,7 @@ As configurações aplicadas devem ser persistidas localmente em um banco de dad
   - O app mobile escaneou as redes Wi-Fi disponíveis no ambiente local do smartphone.
 - **Fluxo Principal:**
   1. O usuário preenche as configurações no aplicativo:
+     - Nome personalizado do dispositivo / Bluetooth (ex: `"Didi Sala"`, `"Didi Quarto"`).
      - SSID e senha da rede Wi-Fi selecionada.
      - Chave de API do Google Gemini.
      - Seleção de idioma (ex: `pt-BR`, `en-US`).
@@ -50,9 +53,10 @@ As configurações aplicadas devem ser persistidas localmente em um banco de dad
      - Seleção do microfone (dispositivo de captura).
      - Seleção da saída de áudio (dispositivo de reprodução).
   2. O app mobile envia todas as seleções de uma só vez (payload atômico) para a característica GATT de escrita.
-  3. O Didi valida o formato e a integridade dos dados recebidos.
+  3. O Didi valida o formato e a integridade dos dados recebidos (incluindo regras de comprimento e caracteres válidos para o nome do Bluetooth).
   4. O Didi persiste as configurações no banco SQLite.
   5. O Didi aplica as configurações a nível de sistema operacional e de runtime:
+     - Atualiza o nome de anúncio BLE (*Advertising Name* / *Local Name*) no BlueZ/runtime para novas conexões e anúncios.
      - Configura e conecta à rede Wi-Fi via utilitários do sistema (`nmcli` / `wpa_cli`).
      - Atualiza os dispositivos padrão de áudio no ALSA/runtime.
      - Atualiza as credenciais do cliente Gemini e a voz do motor TTS.
@@ -78,6 +82,7 @@ CREATE TABLE IF NOT EXISTS settings (
 ### Chaves de Configuração Padrão
 | Chave | Descrição | Exemplo de Valor |
 | :--- | :--- | :--- |
+| `device_name` | Nome amigável e de anúncio Bluetooth do dispositivo | `"Didi Sala"` (Default: `"Didi Assistant"`) |
 | `wifi_ssid` | Nome da rede Wi-Fi conectada | `"MinhaCasa_5G"` |
 | `wifi_password` | Senha da rede Wi-Fi | `"senha_secreta_123"` |
 | `gemini_api_key` | Chave de acesso à API Google Gemini | `"AIzaSy..."` |
@@ -97,6 +102,8 @@ A comunicação Bluetooth Low Energy deve ser implementada em `src/bluetooth/` u
 - **Settings Characteristic UUID:** `0000D1D2-0000-1000-8000-00805F9B34FB`
   - **Propriedades:** `READ`, `WRITE`, `NOTIFY`
 
+> **Nota sobre o Nome de Anúncio (*Advertising Name*):** Ao iniciar o GATT Server ou após atualização do valor `device_name`, o anúncio BLE deve utilizar o valor configurado (limitado pelo MTU/payload do pacote de advertising, recomendando-se até 20-26 caracteres legíveis).
+
 > **Nota para grandes payloads:** Como payloads JSON completos podem ultrapassar o MTU padrão do BLE (normalmente entre 23 e 512 bytes), a camada BLE deve suportar fragmentação de pacotes ou negociação de MTU estendido (*Exchange MTU*).
 
 ---
@@ -114,6 +121,7 @@ Ao ler a característica, o Didi retorna o estado atual e as opções disponíve
 #### Exemplo de Resposta JSON:
 ```json
 {
+  "deviceName": "Didi Sala",
   "wifi": {
     "ssid": "MinhaCasa_5G",
     "hasPassword": true
@@ -166,6 +174,7 @@ O aplicativo mobile é o responsável por escanear as redes Wi-Fi disponíveis a
 #### Exemplo de Envio JSON:
 ```json
 {
+  "deviceName": "Didi Sala",
   "wifi": {
     "ssid": "MinhaCasa_5G",
     "password": "senhaRealDoWifi123"
@@ -186,12 +195,13 @@ O aplicativo mobile é o responsável por escanear as redes Wi-Fi disponíveis a
 }
 ```
 
-> **Atenção:** Caso o app mobile envie campos opcionais ou vazios (`wifi.password: ""` ou omitido, `gemini.apiKey: ""` ou omitido), o sistema **mantém e preserva** os valores já existentes no banco de dados, evitando a perda de credenciais já configuradas.
+> **Atenção:** Caso o app mobile envie campos opcionais ou vazios (`wifi.password: ""` ou omitido, `gemini.apiKey: ""` ou omitido, `deviceName: ""` ou omitido), o sistema **mantém e preserva** os valores já existentes no banco de dados, evitando a perda de configurações já existentes.
 
 ---
 
 ## 6. Integração com o Sistema Operacional (Raspberry Pi OS)
 
 Para manter o baixo consumo de memória (1 GB RAM):
+- **Nome Bluetooth / Advertising:** Quando `device_name` for atualizado, o módulo `src/bluetooth/` atualiza o nome local no adapter BlueZ (via `bluetoothctl system-alias <nome>` ou reiniciando o advertising com o novo nome via `bleno.startAdvertising(name, [serviceUUIDs])`).
 - **Detecção de Áudio:** Executar comandos nativos do ALSA (`arecord -l` para microfones e `aplay -l` para saídas) por subprocessos efêmeros (`child_process.execFile`), efetuando o parsing da saída de texto para JSON.
 - **Configuração de Rede:** Aplicar credenciais de Wi-Fi via utilitário de terminal (`nmcli dev wifi connect <SSID> password <PASSWORD>` ou atualizando o `wpa_supplicant.conf` via `wpa_cli`), validando o sucesso da conexão antes de confirmar ao usuário.

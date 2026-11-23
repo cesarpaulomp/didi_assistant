@@ -47,6 +47,7 @@ export interface AudioReadSettings {
 }
 
 export interface SettingsPayload {
+  deviceName: string;
   wifi: WifiReadSettings;
   gemini: GeminiReadSettings;
   language: LanguageReadSettings;
@@ -65,6 +66,7 @@ export interface GeminiWriteInput {
 }
 
 export interface SettingsWritePayload {
+  deviceName?: string;
   wifi?: WifiWriteInput;
   gemini?: GeminiWriteInput;
   language?: string;

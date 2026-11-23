@@ -6,9 +6,13 @@ export interface IBlePeripheral {
   setServices(services: unknown[]): Promise<void>;
 }
 
-export class BleServer {
+export interface IDeviceNameService {
+  setDeviceName(name: string): Promise<void>;
+}
+
+export class BleServer implements IDeviceNameService {
   private readonly peripheral: IBlePeripheral;
-  private readonly name: string;
+  private name: string;
 
   constructor(peripheral: IBlePeripheral, name = 'Didi') {
     this.peripheral = peripheral;
@@ -21,6 +25,11 @@ export class BleServer {
 
   async stop(): Promise<void> {
     await this.peripheral.stopAdvertising();
+  }
+
+  async setDeviceName(name: string): Promise<void> {
+    this.name = name;
+    await this.peripheral.startAdvertising(name, [DIDI_SERVICE_UUID]);
   }
 
   async registerServices(services: unknown[]): Promise<void> {

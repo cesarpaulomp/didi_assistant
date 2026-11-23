@@ -14,22 +14,25 @@ function createMocks(overrides: Record<string, unknown> = {}) {
   const wifi = { connect: vi.fn().mockResolvedValue(undefined) };
   const gemini = { setApiKey: vi.fn(), isConfigured: vi.fn().mockReturnValue(false) };
   const tts = { setVoice: vi.fn(), getVoice: vi.fn().mockReturnValue(null) };
+  const deviceNameService = { setDeviceName: vi.fn().mockResolvedValue(undefined) };
   const deps: any = {
     repository: repo,
     audioDeviceService: audio,
     wifiService: wifi,
     geminiClient: gemini,
     ttsEngine: tts,
+    deviceNameService,
     ...overrides
   };
   const service = new SettingsService(deps);
-  return { service, repo, audio, wifi, gemini, tts };
+  return { service, repo, audio, wifi, gemini, tts, deviceNameService };
 }
 
 describe('SettingsService.getSettings', () => {
   it('retorna estado padrão', async () => {
     const { service } = createMocks();
     const payload = await service.getSettings();
+    expect(payload.deviceName).toBe('Didi Assistant');
     expect(payload.wifi.ssid).toBeNull();
     expect(payload.wifi.hasPassword).toBe(false);
     expect(payload.gemini.isConfigured).toBe(false);
@@ -39,6 +42,7 @@ describe('SettingsService.getSettings', () => {
 
   it('reflete valores salvos', async () => {
     const { service, repo } = createMocks();
+    repo.set('device_name', 'Didi Quarto');
     repo.set('wifi_ssid', 'SSID');
     repo.set('wifi_password', 'pass');
     repo.set('gemini_api_key', 'key');
@@ -47,6 +51,7 @@ describe('SettingsService.getSettings', () => {
     repo.set('audio_input_device', 'hw:1,0');
     repo.set('audio_output_device', 'hw:0,0');
     const payload = await service.getSettings();
+    expect(payload.deviceName).toBe('Didi Quarto');
     expect(payload.wifi.ssid).toBe('SSID');
     expect(payload.wifi.hasPassword).toBe(true);
     expect(payload.gemini.isConfigured).toBe(true);
@@ -94,6 +99,14 @@ describe('SettingsService.applySettings', () => {
     await expect(service.applySettings({ wifi: { ssid: 1 as any } })).rejects.toBeInstanceOf(ValidationError);
   });
 
+  it('valida deviceName', async () => {
+    const { service } = createMocks();
+    await expect(service.applySettings({ deviceName: '' })).resolves.toBeUndefined();
+    await expect(service.applySettings({ deviceName: 1 as any })).rejects.toBeInstanceOf(ValidationError);
+    await expect(service.applySettings({ deviceName: 'a'.repeat(27) })).rejects.toBeInstanceOf(ValidationError);
+    await expect(service.applySettings({ deviceName: 'invalid!' })).rejects.toBeInstanceOf(ValidationError);
+  });
+
   it('valida senha tipo', async () => {
     const { service } = createMocks();
     await expect(service.applySettings({ wifi: { password: 1 as any } })).rejects.toBeInstanceOf(ValidationError);
@@ -105,8 +118,9 @@ describe('SettingsService.applySettings', () => {
   });
 
   it('persiste e aplica configurações completas', async () => {
-    const { service, repo, wifi, audio, gemini, tts } = createMocks();
+    const { service, repo, wifi, audio, gemini, tts, deviceNameService } = createMocks();
     await service.applySettings({
+      deviceName: 'Didi Sala',
       wifi: { ssid: 'SSID', password: 'pass' },
       gemini: { apiKey: 'key' },
       language: 'en-US',
@@ -114,6 +128,7 @@ describe('SettingsService.applySettings', () => {
       audioInput: { selectedDevice: 'hw:1,0' },
       audioOutput: { selectedDevice: 'hw:0,0' }
     });
+    expect(repo.get('device_name')).toBe('Didi Sala');
     expect(repo.get('wifi_ssid')).toBe('SSID');
     expect(repo.get('wifi_password')).toBe('pass');
     expect(repo.get('gemini_api_key')).toBe('key');
@@ -122,10 +137,12 @@ describe('SettingsService.applySettings', () => {
     expect(repo.get('audio_input_device')).toBe('hw:1,0');
     expect(repo.get('audio_output_device')).toBe('hw:0,0');
     expect(wifi.connect).toHaveBeenCalledWith('SSID', 'pass');
+
     expect(audio.applyInputDevice).toHaveBeenCalledWith('hw:1,0');
     expect(audio.applyOutputDevice).toHaveBeenCalledWith('hw:0,0');
     expect(gemini.setApiKey).toHaveBeenCalledWith('key');
     expect(tts.setVoice).toHaveBeenCalledWith('pt-BR-Wavenet-A');
+    expect(deviceNameService.setDeviceName).toHaveBeenCalledWith('Didi Sala');
   });
 
   it('preserva credenciais quando vazias/omitidas', async () => {
@@ -148,6 +165,19 @@ describe('SettingsService.applySettings', () => {
     const { service, repo, wifi } = createMocks();
     await service.applySettings({ wifi: { ssid: 'SSID' } });
     expect(wifi.connect).toHaveBeenCalledWith('SSID', '');
+  });
+
+  it('preserva deviceName quando vazio/omitido', async () => {
+    const { service, repo, deviceNameService } = createMocks();
+    repo.set('device_name', 'Didi Sala');
+    await service.applySettings({ deviceName: '' });
+    expect(repo.get('device_name')).toBe('Didi Sala');
+    expect(deviceNameService.setDeviceName).not.toHaveBeenCalled();
+  });
+
+  it('sem deviceNameService não lança', async () => {
+    const { service } = createMocks({ deviceNameService: undefined });
+    await service.applySettings({ deviceName: 'Didi Sala' });
   });
 
   it('não aplica wifi se apenas password', async () => {

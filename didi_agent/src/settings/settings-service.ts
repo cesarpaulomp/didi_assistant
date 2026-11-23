@@ -19,12 +19,19 @@ import type {
 } from './settings-types.js';
 import { ValidationError as ValidationErrorClass } from './settings-types.js';
 
+export interface IDeviceNameService {
+  setDeviceName(name: string): Promise<void>;
+}
+
+export const DEFAULT_DEVICE_NAME = 'Didi Assistant';
+
 export interface SettingsServiceDeps {
   repository: ISettingsRepository;
   audioDeviceService: IAudioDeviceService;
   wifiService?: IWifiService;
   geminiClient?: IGeminiClient;
   ttsEngine?: ITtsEngine;
+  deviceNameService?: IDeviceNameService;
   supportedLanguages?: LanguageOption[];
   supportedVoices?: VoiceOption[];
 }
@@ -35,6 +42,7 @@ export class SettingsService {
   private readonly wifiService?: IWifiService;
   private readonly geminiClient?: IGeminiClient;
   private readonly ttsEngine?: ITtsEngine;
+  private readonly deviceNameService?: IDeviceNameService;
   private readonly supportedLanguages: LanguageOption[];
   private readonly supportedVoices: VoiceOption[];
 
@@ -44,11 +52,13 @@ export class SettingsService {
     this.wifiService = deps.wifiService;
     this.geminiClient = deps.geminiClient;
     this.ttsEngine = deps.ttsEngine;
+    this.deviceNameService = deps.deviceNameService;
     this.supportedLanguages = deps.supportedLanguages ?? SUPPORTED_LANGUAGES;
     this.supportedVoices = deps.supportedVoices ?? SUPPORTED_VOICES;
   }
 
   async getSettings(): Promise<SettingsPayload> {
+    const deviceName = this.repository.get('device_name') ?? DEFAULT_DEVICE_NAME;
     const ssid = this.repository.get('wifi_ssid');
     const hasPassword = this.repository.has('wifi_password') && (this.repository.get('wifi_password') ?? '') !== '';
     const isConfigured =
@@ -63,6 +73,7 @@ export class SettingsService {
     const outputDevices = await this.audioDeviceService.listOutputDevices();
 
     return {
+      deviceName,
       wifi: { ssid, hasPassword },
       gemini: { isConfigured },
       language: { selected: selectedLanguage, available: this.supportedLanguages },
@@ -78,6 +89,19 @@ export class SettingsService {
     }
 
     // Validation
+    if (payload.deviceName !== undefined && payload.deviceName !== '') {
+      if (typeof payload.deviceName !== 'string') {
+        throw new ValidationErrorClass('Nome do dispositivo inválido');
+      }
+      const trimmed = payload.deviceName.trim();
+      if (trimmed.length < 1 || trimmed.length > 26) {
+        throw new ValidationErrorClass('Nome do dispositivo inválido');
+      }
+      if (!/^[A-Za-z0-9 _-]+$/.test(trimmed)) {
+        throw new ValidationErrorClass('Nome do dispositivo inválido');
+      }
+    }
+
     if (payload.language !== undefined) {
       if (typeof payload.language !== 'string' || payload.language.trim() === '' || !isSupportedLanguage(payload.language)) {
         throw new ValidationErrorClass('Idioma não suportado');
@@ -130,6 +154,9 @@ export class SettingsService {
 
     // Persist
     const entries: Record<string, string> = {};
+    if (payload.deviceName) {
+      entries.device_name = payload.deviceName.trim();
+    }
     if (payload.wifi?.ssid) {
       entries.wifi_ssid = payload.wifi.ssid;
     }
@@ -157,6 +184,10 @@ export class SettingsService {
     }
 
     // Apply runtime
+    if (payload.deviceName && this.deviceNameService) {
+      await this.deviceNameService.setDeviceName(payload.deviceName.trim());
+    }
+
     if (payload.wifi?.ssid && this.wifiService) {
       const password =
         payload.wifi.password && payload.wifi.password !== ''

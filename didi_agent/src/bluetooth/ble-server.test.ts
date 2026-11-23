@@ -17,4 +17,15 @@ describe('BleServer', () => {
     expect(peripheral.setServices).toHaveBeenCalled();
     expect(peripheral.stopAdvertising).toHaveBeenCalled();
   });
+
+  it('setDeviceName atualiza anúncio', async () => {
+    const peripheral: IBlePeripheral = {
+      startAdvertising: vi.fn().mockResolvedValue(undefined),
+      stopAdvertising: vi.fn().mockResolvedValue(undefined),
+      setServices: vi.fn().mockResolvedValue(undefined)
+    };
+    const server = new BleServer(peripheral, 'Test');
+    await server.setDeviceName('Didi Quarto');
+    expect(peripheral.startAdvertising).toHaveBeenCalledWith('Didi Quarto', [expect.any(String)]);
+  });
 });
