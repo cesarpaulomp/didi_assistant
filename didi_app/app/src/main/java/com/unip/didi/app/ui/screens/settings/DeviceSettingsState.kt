@@ -1,0 +1,22 @@
+package com.unip.didi.app.ui.screens.settings
+
+data class DeviceSettingsState(
+    val isLoading: Boolean = false,
+    val isSaving: Boolean = false,
+    val deviceName: String = "",
+    val wifiSsid: String = "",
+    val wifiPassword: String = "",
+    val wifiHasPassword: Boolean = false,
+    val geminiApiKey: String = "",
+    val geminiIsConfigured: Boolean = false,
+    val selectedLanguage: String = "pt-BR",
+    val availableLanguages: List<LanguageOptionDto> = emptyList(),
+    val selectedVoice: String = "",
+    val availableVoices: List<VoiceOptionDto> = emptyList(),
+    val selectedAudioInput: String? = null,
+    val availableAudioInputs: List<AudioDeviceDto> = emptyList(),
+    val selectedAudioOutput: String? = null,
+    val availableAudioOutputs: List<AudioDeviceDto> = emptyList(),
+    val errorMessage: String? = null,
+    val saveSuccess: Boolean = false
+)

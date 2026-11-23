@@ -1,10 +1,10 @@
 # Especificação Técnica: Feature de Configurações (BLE & SQLite)
 
 - **ID do Documento:** `0001-settings`
-- **Versão:** `1.0.1`
+- **Versão:** `1.0.2`
 - **Data da Versão:** 2026-11-23
 - **Status:** Aprovado / Especificação de Implementação
-- **Componentes Relacionados:** `src/bluetooth/`, `src/database/`, `src/audio/`
+- **Componentes Relacionados:** `src/bluetooth/`, `src/database/`, `src/audio/`, `src/settings/`, `src/network/`
 
 ---
 
@@ -53,15 +53,26 @@ As configurações aplicadas devem ser persistidas localmente em um banco de dad
      - Seleção do microfone (dispositivo de captura).
      - Seleção da saída de áudio (dispositivo de reprodução).
   2. O app mobile envia todas as seleções de uma só vez (payload atômico) para a característica GATT de escrita.
-  3. O Didi valida o formato e a integridade dos dados recebidos (incluindo regras de comprimento e caracteres válidos para o nome do Bluetooth).
-  4. O Didi persiste as configurações no banco SQLite.
+  3. O Didi valida o formato e a integridade de cada campo recebido (`ValidationError`):
+     - **`deviceName`:** String não-vazia (1 a 26 caracteres após `.trim()`), aceitando apenas caracteres alfanuméricos, espaços, hífens e underscores (`/^[A-Za-z0-9 _-]+$/`).
+     - **`language`:** Valida se o código pertence à lista de idiomas suportados (`isSupportedLanguage`).
+     - **`tts.selectedVoice`:** Valida se a voz pertence à lista suportada (`isSupportedVoice`).
+     - **`audioInput.selectedDevice`:** Valida se o dispositivo informado existe na lista de microfones detectados pelo ALSA.
+     - **`audioOutput.selectedDevice`:** Valida se o dispositivo informado existe na lista de saídas detectadas pelo ALSA.
+     - **`wifi.ssid`:** String não-vazia.
+     - **`wifi.password` e `gemini.apiKey`:** Strings válidas (quando fornecidas).
+  4. O Didi persiste as configurações no banco SQLite (tabela `settings`) através de transação/operação atômica (`repository.setMany`), preservando credenciais já cadastradas caso campos opcionais venham vazios ou omitidos.
   5. O Didi aplica as configurações a nível de sistema operacional e de runtime:
-     - Atualiza o nome de anúncio BLE (*Advertising Name* / *Local Name*) no BlueZ/runtime para novas conexões e anúncios.
-     - Configura e conecta à rede Wi-Fi via utilitários do sistema (`nmcli` / `wpa_cli`).
+     - Atualiza o nome de anúncio BLE (*Advertising Name* / *Local Name*) no BlueZ/runtime para novas conexões e anúncios (`bleno.stopAdvertising` seguido de `bleno.startAdvertising(name)`).
+     - Configura e conecta à rede Wi-Fi via utilitários do sistema (`nmcli dev wifi connect <SSID> password <PASSWORD>`). Caso a senha não tenha sido enviada no payload, recupera a senha persistida no SQLite.
      - Atualiza os dispositivos padrão de áudio no ALSA/runtime.
      - Atualiza as credenciais do cliente Gemini e a voz do motor TTS.
-  6. O Didi emite notificação BLE de sucesso (ou código de status/erro).
+  6. O Didi emite notificação BLE com o payload JSON estruturado de status:
+     - Sucesso: `{"status":"success"}`
+     - Erro de validação ou de sistema: `{"status":"error","message":"<descrição do erro>"}`
   7. O app mobile exibe confirmação ao usuário.
+- **Fluxos Alternativos / Exceções:**
+  - **Payload Inválido ou Parâmetros Incompatíveis:** O Didi aborta a gravação, notifica `{"status":"error","message":"..."}` e retorna código de erro no handshake GATT (`callback(1)`).
 
 ---
 

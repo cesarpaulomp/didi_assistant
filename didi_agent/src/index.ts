@@ -5,10 +5,12 @@ import { GeminiClient } from './ai/gemini-client.js';
 import { TtsEngine } from './tts/tts-engine.js';
 import { SettingsService } from './settings/settings-service.js';
 import { BleSettingsController } from './bluetooth/ble-settings-controller.js';
+import { createBleServer } from './bluetooth/ble-factory.js';
 
 export interface AppContext {
   settingsService: SettingsService;
   bleController: BleSettingsController;
+  bleServer: unknown;
 }
 
 export function createApp(dbPath?: string): AppContext {
@@ -32,13 +34,22 @@ export function createApp(dbPath?: string): AppContext {
     geminiClient,
     ttsEngine
   });
-  const bleController = new BleSettingsController(settingsService);
-  return { settingsService, bleController };
+  let bleServer: unknown = null;
+  const notifier = { notify: (data: string) => (bleServer as { notify?: (d: string) => void } | null)?.notify?.(data) };
+  const bleControllerWithNotifier = new BleSettingsController(settingsService, notifier);
+  bleServer = createBleServer(bleControllerWithNotifier, 'Didi Assistant');
+  // Replace controller reference? Keep original controller for context
+  const bleController = bleControllerWithNotifier;
+  return { settingsService, bleController, bleServer };
 }
 
 export async function main(): Promise<void> {
   const dbPath = process.env.DIDI_DB_PATH ?? './didi.db';
   const app = createApp(dbPath);
+  const server = app.bleServer as { start?: () => Promise<void> } | null;
+  if (server?.start) {
+    await server.start();
+  }
   console.log('Didi agent started');
   void app;
 }
