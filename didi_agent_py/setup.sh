@@ -1,28 +1,42 @@
 #!/usr/bin/env bash
 set -e
 
-# Setup script for didi_agent_py (Raspberry Pi / Linux)
-# Usage: ./setup.sh
+# Garante a execução a partir do diretório onde o script reside
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
 
-cd "$(dirname "$0")"
+echo "=== [Didi Agent] Iniciando Setup do Ambiente Python ==="
 
-# Create virtual environment if it doesn't exist
-if [ ! -d ".venv" ]; then
-    python3 -m venv .venv
+# Verifica presença do Python 3
+if ! command -v python3 &> /dev/null; then
+    echo "ERRO: python3 não foi encontrado no sistema. Instale o Python 3.11+ antes de prosseguir."
+    exit 1
 fi
 
-# Activate virtual environment
+# Cria o ambiente virtual caso não exista
+if [ ! -d ".venv" ]; then
+    echo "Criando ambiente virtual isolado em .venv/..."
+    python3 -m venv .venv
+else
+    echo "Ambiente virtual .venv já existente. Reutilizando..."
+fi
+
+# Ativa o ambiente virtual
+echo "Ativando ambiente virtual..."
 # shellcheck source=/dev/null
 source .venv/bin/activate
 
-# Upgrade pip tooling
-python -m pip install --upgrade pip setuptools wheel
+# Atualiza ferramentas fundamentais do pip
+echo "Atualizando pip, setuptools e wheel..."
+pip install --upgrade pip setuptools wheel
 
-# Install project dependencies
-pip install -r requirements.txt
+# Instala as dependências declaradas
+if [ -f "requirements.txt" ]; then
+    echo "Instalando dependências de requirements.txt..."
+    pip install -r requirements.txt
+else
+    echo "AVISO: requirements.txt não encontrado na raiz do projeto."
+fi
 
-echo ""
-echo "Setup complete. Activate the environment with:"
-echo "  source .venv/bin/activate"
-echo "Run the agent with:"
-echo "  python src/main.py"
+echo "=== [Didi Agent] Setup Python concluído com sucesso! ==="
+echo "Para ativar o ambiente manualmente: source .venv/bin/activate"
