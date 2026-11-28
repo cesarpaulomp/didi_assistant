@@ -29,7 +29,11 @@ async def main() -> None:
     controller._notifier = ble_server
     settings_service._device_name_service = ble_server.set_device_name  # type: ignore[attr-defined]
 
-    await ble_server.start()
+    try:
+        await ble_server.start()
+        print("BLE advertising started (Didi Assistant)")
+    except Exception as exc:  # noqa: BLE001
+        print(f"Failed to start BLE advertising: {exc}")
     print("Didi agent started")
     while True:
         await asyncio.sleep(3600)

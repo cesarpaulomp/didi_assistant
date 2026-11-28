@@ -26,7 +26,7 @@ $SUDO apt-get update
 
 # Instala pacotes essenciais do sistema operacional
 echo "Instalando pacotes de sistema (Python, ALSA, BlueZ, NetworkManager)..."
-$SUDO DEBIAN_FRONTEND=noninteractive apt-get install -y \
+$SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y \
     python3 \
     python3-pip \
     python3-venv \
