@@ -4,6 +4,7 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,7 +25,7 @@ fun DidiApp() {
     val viewModel = remember {
         ScanViewModel(onStopScan = { scannerRef?.stop() })
     }
-    val state = viewModel.state.value
+    val state by viewModel.state.collectAsState()
 
     val permissions = remember { PermissionHelper.requiredPermissions() }
     val launcher = rememberLauncherForActivityResult(
