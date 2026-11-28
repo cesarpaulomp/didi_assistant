@@ -11,7 +11,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-class ScanViewModel : ViewModel() {
+class ScanViewModel(
+    private val onStopScan: (() -> Unit)? = null
+) : ViewModel() {
     private val _state = MutableStateFlow<ScanUiState>(ScanUiState.Idle)
     val state: StateFlow<ScanUiState> = _state.asStateFlow()
 
@@ -41,6 +43,7 @@ class ScanViewModel : ViewModel() {
     fun stopScan() {
         scanJob?.cancel()
         scanJob = null
+        onStopScan?.invoke()
         val current = _state.value
         if (current is ScanUiState.Scanning) {
             _state.value = current.copy(isScanning = false)

@@ -1,8 +1,10 @@
 import type { BlenoModule } from './bleno-types.js';
 
+import { createRequire } from 'node:module';
+
 export function loadBleno(): BlenoModule | null {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const require = createRequire(import.meta.url);
     const mod = require('@abandonware/bleno') as BlenoModule;
     return mod;
   } catch {

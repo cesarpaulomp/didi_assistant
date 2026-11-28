@@ -49,6 +49,9 @@ export async function main(): Promise<void> {
   const server = app.bleServer as { start?: () => Promise<void> } | null;
   if (server?.start) {
     await server.start();
+    console.log('BLE advertising started (Didi Assistant)');
+  } else {
+    console.warn('BLE server unavailable: @abandonware/bleno not loaded. Advertising DISABLED.');
   }
   console.log('Didi agent started');
   void app;
