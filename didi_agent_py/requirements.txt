@@ -1,0 +1,22 @@
+# Core / AI
+google-genai>=0.1.1
+mcp>=1.0.0
+
+# Bluetooth / BLE
+bluez-peripheral>=0.1.7
+dbus-fast>=2.22.0
+
+# Audio & Hardware
+sounddevice>=0.4.6
+numpy>=1.26.0
+
+# Database
+aiosqlite>=0.20.0
+
+# Testing & Quality (Development)
+pytest>=8.0.0
+pytest-asyncio>=0.23.0
+pytest-cov>=4.1.0
+pytest-mock>=3.12.0
+mypy>=1.9.0
+ruff>=0.3.0

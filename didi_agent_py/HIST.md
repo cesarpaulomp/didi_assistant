@@ -1,0 +1,8 @@
+# Histórico de Implementações — didi_agent_py
+
+Tabela de rastreabilidade e controle de versão das implementações executadas por agentes autônomos.
+
+| Documento / Caso de Uso | Versão Implementada | Data | Tipo | Observações |
+| :--- | :--- | :--- | :--- | :--- |
+| `docs/0001-settings.md` (`UC01`) | `1.0.0` | `2026-11-28` | Nova Implementação | Leitura de configurações e dispositivos |
+| `docs/0001-settings.md` (`UC02`) | `1.0.0` | `2026-11-28` | Nova Implementação | Aplicação e persistência de configurações |
