@@ -15,10 +15,9 @@ def test_short_uuid_keeps_custom_uuid():
     assert short_uuid(custom) == custom.upper()
 
 
-def test_advertisement_exposes_name_service_and_type():
-    advert = DidiAdvertisement("Didi Sala")
+def test_advertisement_exposes_service_and_type():
+    advert = DidiAdvertisement()
     assert advert.name == ADVERTISEMENT_INTERFACE
     assert DidiAdvertisement.Type.fget(advert) == "peripheral"
     assert DidiAdvertisement.ServiceUUIDs.fget(advert) == ["D1D1"]
-    assert DidiAdvertisement.LocalName.fget(advert) == "Didi Sala"
     assert advert.Release() is None

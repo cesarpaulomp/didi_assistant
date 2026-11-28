@@ -114,7 +114,7 @@ class BleServer:
         self._service = service
         self._characteristic = char
 
-        advert = DidiAdvertisement(self._name)
+        advert = DidiAdvertisement()
         bus.export(ADVERT_PATH, advert)
         advert_manager = adapter._proxy.get_interface(ADVERTISING_MANAGER_INTERFACE)
         await advert_manager.call_register_advertisement(ADVERT_PATH, {})

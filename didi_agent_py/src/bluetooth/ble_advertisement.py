@@ -37,11 +37,15 @@ def short_uuid(full_uuid: str) -> str:
 
 
 class DidiAdvertisement(ServiceInterface):
-    """Advertisement exposing the Didi service UUID and local name."""
+    """Advertisement exposing the Didi service UUID.
 
-    def __init__(self, name: str, service_uuid: str = DIDI_SERVICE_UUID) -> None:
+    The device name is not sent here: BlueZ already includes the adapter alias
+    (set by the agent) and rejects a second LocalName with
+    "Local name already included".
+    """
+
+    def __init__(self, service_uuid: str = DIDI_SERVICE_UUID) -> None:
         super().__init__(ADVERTISEMENT_INTERFACE)
-        self._name = name
         self._service_uuid = short_uuid(service_uuid)
 
     @method()
@@ -56,6 +60,3 @@ class DidiAdvertisement(ServiceInterface):
     def ServiceUUIDs(self) -> "as":  # type: ignore[valid-type]
         return [self._service_uuid]
 
-    @dbus_property(PropertyAccess.READ)
-    def LocalName(self) -> "s":  # type: ignore[valid-type]
-        return self._name
