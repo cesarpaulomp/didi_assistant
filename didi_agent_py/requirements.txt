@@ -3,7 +3,7 @@ google-genai>=0.1.1
 mcp>=1.0.0
 
 # Bluetooth / BLE
-bluez-peripheral>=0.1.7
+bluez-peripheral>=0.2.0a1
 dbus-fast>=2.22.0
 
 # Audio & Hardware
