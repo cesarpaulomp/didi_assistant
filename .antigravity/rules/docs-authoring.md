@@ -1,23 +1,23 @@
 ---
-description: Regras e padrões de redação de documentações técnicas para agentes no repositório Didi (didi_agent e didi_app)
+description: Regras e padrões de redação de documentações técnicas para agentes no repositório Didi (didi_agent_py e didi_app)
 globs: **/*docs*/**/*.md
 alwaysApply: true
 ---
 
 # Diretrizes para Redação de Documentação Técnica (Didi)
 
-- **Versão:** `1.1.0`
-- **Data da Versão:** 2026-11-21
+- **Versão:** `1.2.0`
+- **Data da Versão:** 2026-11-28
 - **Status:** Ativo / Obrigatório
 
 Este documento orienta os agentes Antigravity sobre os padrões rigorosos de criação, formatação, versionamento e evolução de documentos técnicos para ambos os subprojetos:
-- **`didi_agent`**: Assistente de voz no Raspberry Pi 3 (Node.js/TypeScript, BLE GATT Server, áudio, SQLite).
+- **`didi_agent_py`**: Assistente de voz no Raspberry Pi 3 (Python 3.11+, BlueZ / dbus-next, BLE GATT Server, áudio, SQLite).
 - **`didi_app`**: Aplicativo móvel nativo Android (Kotlin, Jetpack Compose, BLE GATT Client).
 
 ---
 
 ## 1. Padrão de Localização
-- Especificações do assistente IoT: `didi_agent/docs/NNNN-<feature>.md`.
+- Especificações do assistente IoT: `didi_agent_py/docs/NNNN-<feature>.md`.
 - Especificações do aplicativo Android: `didi_app/docs/NNNN-<feature>.md`.
 
 ---
@@ -32,7 +32,7 @@ Todo documento criado ou alterado em qualquer uma das pastas `docs/` deve conter
 - **Versão:** `1.0.0`
 - **Data da Versão:** YYYY-MM-DD
 - **Status:** [Rascunho | Proposta | Aprovado | Especificação de Implementação]
-- **Componentes Relacionados:** [ex: didi_agent/src/... ou didi_app/src/...]
+- **Componentes Relacionados:** [ex: didi_agent_py/src/... ou didi_app/src/...]
 
 ---
 ```
@@ -46,5 +46,5 @@ Todo documento criado ou alterado em qualquer uma das pastas `docs/` deve conter
 
 ## 3. Skills Antigravity Disponíveis
 Para agilizar a criação de documentos, utilize ou recomende as skills:
-- `/doc-agent`: Cria/revisa casos de uso para o Raspberry Pi (`didi_agent/docs/`).
+- `/doc-agent`: Cria/revisa casos de uso para o Raspberry Pi (`didi_agent_py/docs/`).
 - `/doc-app`: Cria/revisa casos de uso e telas para o aplicativo Android (`didi_app/docs/`).
