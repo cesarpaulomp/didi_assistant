@@ -59,9 +59,29 @@ async def test_notify_no_callback():
 
 @pytest.mark.asyncio
 async def test_default_start_path(monkeypatch):
+    class FakeManager:
+        def __init__(self):
+            self.registered = None
+            self.unregistered = None
+
+        async def call_register_advertisement(self, path, options):
+            self.registered = path
+
+        async def call_unregister_advertisement(self, path):
+            self.unregistered = path
+
+    class FakeProxy:
+        def __init__(self):
+            self.manager = FakeManager()
+
+        def get_interface(self, name):
+            return self.manager
+
     class FakeAdapter:
         def __init__(self):
             self.props = {}
+            self._proxy = FakeProxy()
+            self.manager = self._proxy.manager
 
         async def set_powered(self, val):
             self.props["powered"] = val
@@ -70,7 +90,15 @@ async def test_default_start_path(monkeypatch):
             self.props["Alias"] = val
 
     class FakeBus:
-        pass
+        def __init__(self):
+            self.exported = None
+            self.unexported = None
+
+        def export(self, path, interface):
+            self.exported = (path, interface)
+
+        def unexport(self, path, interface):
+            self.unexported = (path, interface)
 
     async def connect_system_bus():
         return FakeBus()
@@ -104,16 +132,6 @@ async def test_default_start_path(monkeypatch):
 
         return decorator
 
-    class FakeAdvert:
-        def __init__(self, *a, **k):
-            self.name = k.get("localName")
-
-        async def register(self, *a, **k):
-            pass
-
-    class FakeIncludes:
-        LOCAL_NAME = 1
-
     import bluez_peripheral.util  # noqa: F401  (ensures the package is importable)
 
     fake_service_mod = types.SimpleNamespace(Service=FakeService)
@@ -125,15 +143,11 @@ async def test_default_start_path(monkeypatch):
             {"READ": 1, "WRITE": 2, "WRITE_WITHOUT_RESPONSE": 4, "NOTIFY": 8},
         ),
     )
-    fake_advert_mod = types.SimpleNamespace(
-        Advertisement=FakeAdvert, AdvertisingIncludes=FakeIncludes
-    )
 
     monkeypatch.setitem(sys.modules, "bluez_peripheral.gatt.service", fake_service_mod)
     monkeypatch.setitem(
         sys.modules, "bluez_peripheral.gatt.characteristic", fake_char_mod
     )
-    monkeypatch.setitem(sys.modules, "bluez_peripheral.advert", fake_advert_mod)
     monkeypatch.setattr(ble_server_mod, "connect_system_bus", connect_system_bus)
     monkeypatch.setattr(ble_server_mod, "get_adapter", get_adapter)
 
@@ -143,6 +157,10 @@ async def test_default_start_path(monkeypatch):
     assert server._bus is not None
     assert server._adapter is not None
     assert server._adapter.props.get("Alias") == "Didi Assistant"
+    assert server._adapter.props.get("powered") is True
+    assert server._advert_path == "/com/didi/assistant/advert0"
+    assert server._bus.exported[0] == server._advert_path
+    assert server._adapter.manager.registered == server._advert_path
     assert server._loop is asyncio.get_running_loop()
 
     # notify is marshalled onto the running loop (thread-safe path).
@@ -154,8 +172,14 @@ async def test_default_start_path(monkeypatch):
 
     await server.set_device_name("NewName")
     assert server.name == "NewName"
+    final_adapter = server._adapter
+    final_bus = server._bus
     await server.stop()
     assert server._started is False
+    assert final_adapter.manager.unregistered == "/com/didi/assistant/advert0"
+    assert final_bus.unexported[0] == "/com/didi/assistant/advert0"
+    assert server._advert_manager is None
+    assert server._advert_path is None
 
 
 @pytest.mark.asyncio

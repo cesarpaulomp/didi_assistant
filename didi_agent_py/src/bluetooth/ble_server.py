@@ -11,6 +11,12 @@ from src.bluetooth.ble_constants import (
     DIDI_SERVICE_UUID,
     SETTINGS_CHARACTERISTIC_UUID,
 )
+from src.bluetooth.ble_advertisement import (
+    ADVERTISEMENT_INTERFACE,
+    ADVERT_PATH,
+    ADVERTISING_MANAGER_INTERFACE,
+    DidiAdvertisement,
+)
 from src.bluetooth.ble_settings_controller import BleSettingsController
 from src.bluetooth.bluez_adapter import connect_system_bus, get_adapter
 
@@ -56,6 +62,8 @@ class BleServer:
         self._adapter: Any = None
         self._service: Any = None
         self._advert: Any = None
+        self._advert_path: str | None = None
+        self._advert_manager: Any = None
         self._characteristic: Any = None
 
     @property
@@ -72,7 +80,6 @@ class BleServer:
         await self._default_start()
 
     async def _default_start(self) -> None:
-        from bluez_peripheral.advert import Advertisement, AdvertisingIncludes
         from bluez_peripheral.gatt.characteristic import (
             CharacteristicFlags,
             characteristic,
@@ -107,19 +114,16 @@ class BleServer:
         self._service = service
         self._characteristic = char
 
-        advert = Advertisement(
-            localName=self._name,
-            serviceUUIDs=[DIDI_SERVICE_UUID],
-            appearance=0,
-            timeout=0,
-            discoverable=True,
-            includes=AdvertisingIncludes.LOCAL_NAME,
-        )
-        await advert.register(bus, adapter=adapter)
+        advert = DidiAdvertisement(self._name)
+        bus.export(ADVERT_PATH, advert)
+        advert_manager = adapter._proxy.get_interface(ADVERTISING_MANAGER_INTERFACE)
+        await advert_manager.call_register_advertisement(ADVERT_PATH, {})
 
         self._bus = bus
         self._adapter = adapter
         self._advert = advert
+        self._advert_path = ADVERT_PATH
+        self._advert_manager = advert_manager
         self._loop = asyncio.get_running_loop()
 
         # Notify path: the characteristic only emits when subscribed.
@@ -137,11 +141,21 @@ class BleServer:
         if self._stop_factory is not None:
             await self._stop_factory()
             return
-        try:
-            if self._advert is not None and hasattr(self._advert, "unregister"):
-                await self._advert.unregister()
-        except Exception:  # noqa: BLE001
-            pass
+        if self._advert_manager is not None and self._advert_path is not None:
+            try:
+                await self._advert_manager.call_unregister_advertisement(
+                    self._advert_path
+                )
+            except Exception:  # noqa: BLE001
+                pass
+        if self._bus is not None and self._advert_path is not None:
+            try:
+                self._bus.unexport(self._advert_path, ADVERTISEMENT_INTERFACE)
+            except Exception:  # noqa: BLE001
+                pass
+        self._advert = None
+        self._advert_manager = None
+        self._advert_path = None
 
     async def set_device_name(self, name: str) -> None:
         self._name = name

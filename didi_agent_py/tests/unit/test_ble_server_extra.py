@@ -14,6 +14,28 @@ class FakeController:
         return None
 
 
+class RecordingManager:
+    def __init__(self, fail=False):
+        self.fail = fail
+        self.unregistered = None
+
+    async def call_unregister_advertisement(self, path):
+        if self.fail:
+            raise RuntimeError("boom")
+        self.unregistered = path
+
+
+class RecordingBus:
+    def __init__(self, fail=False):
+        self.fail = fail
+        self.unexported = None
+
+    def unexport(self, path, interface):
+        if self.fail:
+            raise RuntimeError("boom")
+        self.unexported = (path, interface)
+
+
 def test_run_coro_with_inactive_loop():
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
@@ -21,8 +43,7 @@ def test_run_coro_with_inactive_loop():
         async def coro():
             return 9
 
-        result = _run_coro(coro())
-        assert result == 9
+        assert _run_coro(coro()) == 9
     finally:
         asyncio.set_event_loop(None)
         loop.close()
@@ -33,20 +54,17 @@ async def test_handle_read_write_and_notify_cb():
     server = BleServer(FakeController(), advertise_factory=None, stop_factory=None)
     assert server._handle_read() == b"hello"
     server._handle_write(b"test")
-    # notify with callback (no loop yet -> direct call)
     received = []
     server.set_update_callback(lambda d: received.append(d))
     server.notify("hi")
     assert received == [b"hi"]
-    # notify with no callback
+
     server2 = BleServer(FakeController(), advertise_factory=None, stop_factory=None)
-    server2.notify("hi")  # no-op
+    server2.notify("hi")  # no callback -> no-op
 
-    # _handle_write with data provided (skip first-positional fallback)
-    server5 = BleServer(FakeController(), advertise_factory=None, stop_factory=None)
-    server5._handle_write(None, b"data")
+    server3 = BleServer(FakeController(), advertise_factory=None, stop_factory=None)
+    server3._handle_write(None, b"data")
 
-    # cover _handle_write except branch by patching _run_coro to raise
     orig = bsm._run_coro
     bsm._run_coro = lambda c: (_ for _ in ()).throw(RuntimeError("boom"))
     try:
@@ -57,44 +75,68 @@ async def test_handle_read_write_and_notify_cb():
 
 
 @pytest.mark.asyncio
-async def test_stop_unregister_branch():
-    class FakeAdvert:
-        def __init__(self, *a, **k):
-            pass
-
-        async def unregister(self):
-            pass
-
+async def test_notify_marshals_to_running_loop():
     server = BleServer(FakeController(), advertise_factory=None, stop_factory=None)
-    server._advert = FakeAdvert()
+    server._loop = asyncio.get_running_loop()
+    received = []
+    server.set_update_callback(lambda d: received.append(d))
+    server.notify("threaded")
+    await asyncio.sleep(0)
+    assert received == [b"threaded"]
+
+
+@pytest.mark.asyncio
+async def test_stop_without_advertisement_is_noop():
+    server = BleServer(FakeController(), advertise_factory=None, stop_factory=None)
     server._started = True
     await server.stop()
     assert server._started is False
 
-    # stop with no advert
-    server2 = BleServer(FakeController(), advertise_factory=None, stop_factory=None)
-    server2._advert = None
-    server2._started = True
-    await server2.stop()
-    assert server2._started is False
 
-    # stop with advert whose unregister raises
-    class RaisingAdvert:
-        def __init__(self, *a, **k):
-            pass
+@pytest.mark.asyncio
+async def test_stop_unregisters_and_unexports():
+    server = BleServer(FakeController(), advertise_factory=None, stop_factory=None)
+    manager = RecordingManager()
+    bus = RecordingBus()
+    server._advert_manager = manager
+    server._bus = bus
+    server._advert_path = "/p"
+    server._started = True
+    await server.stop()
+    assert manager.unregistered == "/p"
+    assert bus.unexported == ("/p", "org.bluez.LEAdvertisement1")
+    assert server._advert_path is None
+    assert server._advert_manager is None
 
-        async def unregister(self):
-            raise RuntimeError("boom")
 
-    server3 = BleServer(FakeController(), advertise_factory=None, stop_factory=None)
-    server3._advert = RaisingAdvert()
-    server3._started = True
-    await server3.stop()
-    assert server3._started is False
+@pytest.mark.asyncio
+async def test_stop_tolerates_unregister_and_unexport_errors():
+    server = BleServer(FakeController(), advertise_factory=None, stop_factory=None)
+    server._advert_manager = RecordingManager(fail=True)
+    server._bus = RecordingBus(fail=True)
+    server._advert_path = "/p"
+    server._started = True
+    await server.stop()
+    assert server._started is False
+    assert server._advert_path is None
 
-    # advert object without unregister (hasattr branch)
-    server4 = BleServer(FakeController(), advertise_factory=None, stop_factory=None)
-    server4._advert = object()
-    server4._started = True
-    await server4.stop()
-    assert server4._started is False
+
+@pytest.mark.asyncio
+async def test_stop_with_factory_delegates():
+    calls = []
+
+    async def stop_factory():
+        calls.append("stop")
+
+    server = BleServer(FakeController(), advertise_factory=None, stop_factory=stop_factory)
+    await server.stop()
+    assert calls == ["stop"]
+
+
+@pytest.mark.asyncio
+async def test_stop_path_without_bus_only_clears_manager():
+    server = BleServer(FakeController(), advertise_factory=None, stop_factory=None)
+    server._advert_manager = RecordingManager()
+    server._advert_path = "/p"
+    await server.stop()
+    assert server._advert_manager is None
