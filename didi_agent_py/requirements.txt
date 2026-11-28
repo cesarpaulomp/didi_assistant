@@ -3,7 +3,10 @@ google-genai>=0.1.1
 mcp>=1.0.0
 
 # Bluetooth / BLE
-bluez-peripheral>=0.2.0a1
+# 0.1.7 is the latest stable release; the 0.2.0 alphas changed the public API
+# (Adapter moved out of bluez_peripheral.util) and are not supported here.
+bluez-peripheral==0.1.7
+dbus-next>=0.2.3
 dbus-fast>=2.22.0
 
 # Audio & Hardware

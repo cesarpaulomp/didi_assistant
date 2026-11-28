@@ -1,9 +1,11 @@
 import asyncio
+import sys
+import types
 
 import pytest
 
+import src.bluetooth.ble_server as ble_server_mod
 from src.bluetooth.ble_server import BleServer, _run_coro
-from src.bluetooth.ble_settings_controller import BleSettingsController
 
 
 class FakeController:
@@ -56,10 +58,7 @@ async def test_notify_no_callback():
 
 
 @pytest.mark.asyncio
-async def test_default_start_path():
-    import types
-    import sys
-
+async def test_default_start_path(monkeypatch):
     class FakeAdapter:
         def __init__(self):
             self.props = {}
@@ -70,24 +69,15 @@ async def test_default_start_path():
         async def set_alias(self, val):
             self.props["Alias"] = val
 
-        async def set_property(self, key, val):
-            self.props[key] = val
-
     class FakeBus:
         pass
 
-    async def get_message_bus():
+    async def connect_system_bus():
         return FakeBus()
 
-    async def is_bluez_available(bus):
-        return True
+    async def get_adapter(bus):
+        return FakeAdapter()
 
-    class AdapterCls:
-        @staticmethod
-        async def get_first(bus):
-            return FakeAdapter()
-
-    # fake service/characteristic/advert
     class FakeService:
         def __init__(self, *a, **k):
             self._characteristics = []
@@ -111,11 +101,12 @@ async def test_default_start_path():
     def characteristic(uuid, flags):
         def decorator(getter=None, setter=None):
             return FakeChar()
+
         return decorator
 
     class FakeAdvert:
         def __init__(self, *a, **k):
-            pass
+            self.name = k.get("localName")
 
         async def register(self, *a, **k):
             pass
@@ -123,34 +114,79 @@ async def test_default_start_path():
     class FakeIncludes:
         LOCAL_NAME = 1
 
-    fake_util = types.SimpleNamespace(
-        get_message_bus=get_message_bus,
-        Adapter=AdapterCls,
-        is_bluez_available=is_bluez_available,
-    )
-    fake_service_mod = types.SimpleNamespace(Service=FakeService)
-    fake_char_mod = types.SimpleNamespace(characteristic=characteristic, CharacteristicFlags=type("CF", (), {"READ": 1, "WRITE": 2, "WRITE_WITHOUT_RESPONSE": 4, "NOTIFY": 8}))
-    fake_advert_mod = types.SimpleNamespace(Advertisement=FakeAdvert, AdvertisingIncludes=FakeIncludes)
+    import bluez_peripheral.util  # noqa: F401  (ensures the package is importable)
 
-    sys.modules["bluez_peripheral.util"] = fake_util  # type: ignore[assignment]
-    sys.modules["bluez_peripheral.gatt.service"] = fake_service_mod  # type: ignore[assignment]
-    sys.modules["bluez_peripheral.gatt.characteristic"] = fake_char_mod  # type: ignore[assignment]
-    sys.modules["bluez_peripheral.advert"] = fake_advert_mod  # type: ignore[assignment]
-    try:
-        server = BleServer(FakeController(), advertise_factory=None, stop_factory=None)
+    fake_service_mod = types.SimpleNamespace(Service=FakeService)
+    fake_char_mod = types.SimpleNamespace(
+        characteristic=characteristic,
+        CharacteristicFlags=type(
+            "CF",
+            (),
+            {"READ": 1, "WRITE": 2, "WRITE_WITHOUT_RESPONSE": 4, "NOTIFY": 8},
+        ),
+    )
+    fake_advert_mod = types.SimpleNamespace(
+        Advertisement=FakeAdvert, AdvertisingIncludes=FakeIncludes
+    )
+
+    monkeypatch.setitem(sys.modules, "bluez_peripheral.gatt.service", fake_service_mod)
+    monkeypatch.setitem(
+        sys.modules, "bluez_peripheral.gatt.characteristic", fake_char_mod
+    )
+    monkeypatch.setitem(sys.modules, "bluez_peripheral.advert", fake_advert_mod)
+    monkeypatch.setattr(ble_server_mod, "connect_system_bus", connect_system_bus)
+    monkeypatch.setattr(ble_server_mod, "get_adapter", get_adapter)
+
+    server = BleServer(FakeController(), advertise_factory=None, stop_factory=None)
+    await server.start()
+    assert server._started is True
+    assert server._bus is not None
+    assert server._adapter is not None
+    assert server._adapter.props.get("Alias") == "Didi Assistant"
+    assert server._loop is asyncio.get_running_loop()
+
+    # notify is marshalled onto the running loop (thread-safe path).
+    server.notify("ping")
+    await asyncio.sleep(0)  # let call_soon_threadsafe run (changed raises -> except)
+    server._characteristic = None
+    server.notify("ping2")
+    await asyncio.sleep(0)
+
+    await server.set_device_name("NewName")
+    assert server.name == "NewName"
+    await server.stop()
+    assert server._started is False
+
+
+@pytest.mark.asyncio
+async def test_default_start_adapter_failure(monkeypatch):
+    class FakeBus:
+        pass
+
+    async def connect_system_bus():
+        return FakeBus()
+
+    async def get_adapter(bus):
+        raise RuntimeError("no adapter")
+
+    monkeypatch.setattr(ble_server_mod, "connect_system_bus", connect_system_bus)
+    monkeypatch.setattr(ble_server_mod, "get_adapter", get_adapter)
+
+    server = BleServer(FakeController(), advertise_factory=None, stop_factory=None)
+    with pytest.raises(RuntimeError, match="no adapter"):
         await server.start()
-        assert server._started is True
-        assert getattr(server, "_bus", None) is not None
-        assert getattr(server, "_adapter", None) is not None
-        assert server._adapter.props.get("Alias") == "Didi Assistant"
-        server.notify("ping")  # covers notify_cb (changed raises -> except)
-        # notify_cb with _characteristic None
-        server._characteristic = None
-        server.notify("ping2")
-        await server.set_device_name("NewName")
-        assert server.name == "NewName"
-        await server.stop()
-        assert server._started is False
-    finally:
-        for m in ("bluez_peripheral.util", "bluez_peripheral.gatt.service", "bluez_peripheral.gatt.characteristic", "bluez_peripheral.advert"):
-            sys.modules.pop(m, None)
+
+
+@pytest.mark.asyncio
+async def test_run_coro_inside_running_loop():
+    async def coro(value):
+        return value
+
+    assert _run_coro(coro(42)) == 42
+
+
+def test_run_coro_without_running_loop():
+    async def coro(value):
+        return value
+
+    assert _run_coro(coro(7)) == 7

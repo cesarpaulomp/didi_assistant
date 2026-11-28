@@ -2,41 +2,46 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import threading
-from typing import Any, Callable, Awaitable
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 from src.bluetooth.ble_constants import (
+    DEFAULT_DEVICE_NAME,
     DIDI_SERVICE_UUID,
     SETTINGS_CHARACTERISTIC_UUID,
-    DEFAULT_DEVICE_NAME,
 )
 from src.bluetooth.ble_settings_controller import BleSettingsController
+from src.bluetooth.bluez_adapter import connect_system_bus, get_adapter
 
 
 def _run_coro(coro: Any) -> Any:
+    """Run a coroutine from a synchronous callback.
+
+    BlueZ/bluez-peripheral call GATT getters/setters synchronously. When a loop
+    is already running (the normal case on the device) the coroutine runs in a
+    short-lived worker thread to avoid re-entering the running loop.
+    """
     try:
-        loop = asyncio.get_event_loop()
+        asyncio.get_running_loop()
     except RuntimeError:
         return asyncio.run(coro)
-    if loop.is_running():
-        result: dict[str, Any] = {}
+    result: dict[str, Any] = {}
 
-        def worker() -> None:
-            result["value"] = asyncio.run(coro)
+    def worker() -> None:
+        result["value"] = asyncio.run(coro)
 
-        thread = threading.Thread(target=worker, daemon=True)
-        thread.start()
-        thread.join()
-        return result.get("value")
-    return loop.run_until_complete(coro)
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+    thread.join()
+    return result.get("value")
 
 
 class BleServer:
     def __init__(
         self,
         controller: BleSettingsController,
-        name: str = "Didi Assistant",
+        name: str = DEFAULT_DEVICE_NAME,
         advertise_factory: Callable[[], Awaitable[Any]] | None = None,
         stop_factory: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
@@ -46,6 +51,7 @@ class BleServer:
         self._stop_factory = stop_factory
         self._started = False
         self._update_callback: Callable[[bytes], None] | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
         self._bus: Any = None
         self._adapter: Any = None
         self._service: Any = None
@@ -66,20 +72,17 @@ class BleServer:
         await self._default_start()
 
     async def _default_start(self) -> None:
-        from bluez_peripheral.util import get_message_bus, Adapter, is_bluez_available
-        from bluez_peripheral.gatt.service import Service
-        from bluez_peripheral.gatt.characteristic import characteristic, CharacteristicFlags
         from bluez_peripheral.advert import Advertisement, AdvertisingIncludes
+        from bluez_peripheral.gatt.characteristic import (
+            CharacteristicFlags,
+            characteristic,
+        )
+        from bluez_peripheral.gatt.service import Service
 
-        bus = await get_message_bus()
-        if not await is_bluez_available(bus):
-            raise RuntimeError("BlueZ not available on D-Bus")
-        adapter = await Adapter.get_first(bus)
+        bus = await connect_system_bus()
+        adapter = await get_adapter(bus)
         await adapter.set_powered(True)
         await adapter.set_alias(self._name)
-
-        controller = self._controller
-        server = self
 
         class DidiService(Service):
             pass
@@ -91,12 +94,12 @@ class BleServer:
             | CharacteristicFlags.NOTIFY
         )
 
-        char = characteristic(SETTINGS_CHARACTERISTIC_UUID, char_flags)(self._handle_read, self._handle_write)
+        char = characteristic(SETTINGS_CHARACTERISTIC_UUID, char_flags)(
+            self._handle_read, self._handle_write
+        )
 
         service = DidiService.__new__(DidiService)
-        # Initialize Service properly
         Service.__init__(service, DIDI_SERVICE_UUID, True)
-        service._controller = controller
         service.add_characteristic(char)
         char._set_service(service)
 
@@ -117,8 +120,9 @@ class BleServer:
         self._bus = bus
         self._adapter = adapter
         self._advert = advert
+        self._loop = asyncio.get_running_loop()
 
-        # wire notify callback
+        # Notify path: the characteristic only emits when subscribed.
         def notify_cb(data: bytes) -> None:
             try:
                 if self._characteristic is not None:
@@ -133,10 +137,9 @@ class BleServer:
         if self._stop_factory is not None:
             await self._stop_factory()
             return
-        # unregister advert/service best-effort
         try:
-            if self._advert is not None:
-                await self._advert.unregister() if hasattr(self._advert, "unregister") else None
+            if self._advert is not None and hasattr(self._advert, "unregister"):
+                await self._advert.unregister()
         except Exception:  # noqa: BLE001
             pass
 
@@ -151,19 +154,25 @@ class BleServer:
         return (value or "").encode()
 
     def _handle_write(self, svc: Any = None, data: Any = None, options: Any = None) -> None:
-        # bluez-peripheral calls setter(svc, data, options); handle both call styles
-        if data is None and isinstance(svc, (bytes, bytearray, str)):
-            data = svc
-            svc = None
+        # bluez-peripheral calls setter(service, data, options); tolerate
+        # being called with the payload as the first positional argument too.
+        payload = data if data is not None else svc
         try:
-            text = bytes(data).decode(errors="replace") if data is not None else ""
+            text = bytes(payload).decode(errors="replace") if payload is not None else ""
             _run_coro(self._controller.handle_write(text))
         except Exception as exc:  # noqa: BLE001
             print(f"BLE write failed: {exc}")
 
     def notify(self, data: str) -> None:
-        if self._update_callback is not None:
-            self._update_callback(data.encode())
+        if self._update_callback is None:
+            return
+        payload = data.encode()
+        loop = self._loop
+        if loop is not None and loop.is_running():
+            # May be called from the worker thread created by _run_coro.
+            loop.call_soon_threadsafe(self._update_callback, payload)
+        else:
+            self._update_callback(payload)
 
     def set_update_callback(self, callback: Callable[[bytes], None]) -> None:
         self._update_callback = callback

@@ -33,7 +33,7 @@ pip install --upgrade pip setuptools wheel
 # Instala as dependências declaradas
 if [ -f "requirements.txt" ]; then
     echo "Instalando dependências de requirements.txt (incluindo pré-releases)..."
-    pip install --pre -r requirements.txt
+    pip install -r requirements.txt
 else
     echo "AVISO: requirements.txt não encontrado na raiz do projeto."
 fi

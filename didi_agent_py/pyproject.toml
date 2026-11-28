@@ -7,11 +7,12 @@ name = "didi-agent-py"
 version = "1.0.0"
 description = "Didi Voice Assistant DIY (IoT) for Raspberry Pi 3 in Python"
 readme = "README.md"
-requires-python = ">=3.11,<3.13"
+requires-python = ">=3.11,<3.14"
 dependencies = [
     "google-genai>=0.1.1",
     "mcp>=1.0.0",
-    "bluez-peripheral>=0.2.0a1",
+    "bluez-peripheral==0.1.7",
+    "dbus-next>=0.2.3",
     "dbus-fast>=2.22.0",
     "sounddevice>=0.4.6",
     "numpy>=1.26.0",
