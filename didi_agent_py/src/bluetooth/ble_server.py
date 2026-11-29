@@ -9,6 +9,7 @@ from typing import Any
 from src.bluetooth.ble_constants import (
     DEFAULT_DEVICE_NAME,
     DIDI_SERVICE_UUID,
+    HARDWARE_CHARACTERISTIC_UUID,
     SETTINGS_CHARACTERISTIC_UUID,
 )
 from src.bluetooth.ble_advertisement import (
@@ -41,6 +42,13 @@ def _run_coro(coro: Any) -> Any:
     thread.start()
     thread.join()
     return result.get("value")
+
+
+def _slice_from_offset(data: bytes, options: Any) -> bytes:
+    # BlueZ calls ReadValue again with an offset for values longer than the
+    # MTU (Read Blob). bluez-peripheral does not slice the value for us.
+    offset = getattr(options, "offset", 0) or 0
+    return data[offset:]
 
 
 class BleServer:
@@ -104,11 +112,16 @@ class BleServer:
         char = characteristic(SETTINGS_CHARACTERISTIC_UUID, char_flags)(
             self._handle_read, self._handle_write
         )
+        hardware_char = characteristic(HARDWARE_CHARACTERISTIC_UUID, CharacteristicFlags.READ)(
+            self._handle_hardware_read
+        )
 
         service = DidiService.__new__(DidiService)
         Service.__init__(service, DIDI_SERVICE_UUID, True)
         service.add_characteristic(char)
+        service.add_characteristic(hardware_char)
         char._set_service(service)
+        hardware_char._set_service(service)
 
         await service.register(bus, adapter=adapter)
         self._service = service
@@ -164,11 +177,12 @@ class BleServer:
             await self.start()
 
     def _handle_read(self, svc: Any = None, options: Any = None) -> bytes:
-        # BlueZ calls ReadValue again with an offset for values longer than the
-        # MTU (Read Blob). bluez-peripheral does not slice the value for us.
         value = _run_coro(self._controller.handle_read())
-        offset = getattr(options, "offset", 0) or 0
-        return (value or "").encode()[offset:]
+        return _slice_from_offset((value or "").encode(), options)
+
+    def _handle_hardware_read(self, svc: Any = None, options: Any = None) -> bytes:
+        value = _run_coro(self._controller.handle_hardware_read())
+        return _slice_from_offset((value or "").encode(), options)
 
     def _handle_write(self, svc: Any = None, data: Any = None, options: Any = None) -> None:
         # bluez-peripheral calls setter(service, data, options); tolerate

@@ -19,13 +19,13 @@ class DeviceSettingsViewModel(
         _state.value = DeviceSettingsState(isLoading = true, loadId = _state.value.loadId)
     }
 
-    fun onSettingsJson(json: String) {
+    fun onSettingsJson(stateJson: String, hardwareJson: String) {
         val current = _state.value
         _state.value = try {
-            val loaded = SettingsMapper.toState(SettingsJsonParser.parse(json), current)
+            val loaded = SettingsMapper.toState(SettingsJsonParser.parse(stateJson, hardwareJson), current)
             loaded.copy(loadId = current.loadId + 1)
         } catch (e: JSONException) {
-            onLog("Falha ao interpretar configuracoes (${json.length} chars): ${e.message}")
+            onLog("Falha ao interpretar configuracoes (state=${stateJson.length} chars, hardware=${hardwareJson.length} chars): ${e.message}")
             current.copy(isLoading = false, errorMessage = LOAD_ERROR)
         }
     }
@@ -46,6 +46,10 @@ class DeviceSettingsViewModel(
     }
 
     fun prepareSave(form: DeviceSettingsState): String? {
+        if (_state.value.versionIncompatible) {
+            onSaveError(VERSION_INCOMPATIBLE)
+            return null
+        }
         val nameError = if (form.deviceName.isNotBlank()) DeviceNameValidator.errorFor(form.deviceName) else null
         if (nameError != null) {
             onSaveError(nameError)
@@ -89,6 +93,7 @@ class DeviceSettingsViewModel(
     companion object {
         const val LOAD_ERROR = "Falha ao ler configuracoes"
         const val PAYLOAD_TOO_LARGE = "Configuracoes muito grandes para envio BLE"
+        const val VERSION_INCOMPATIBLE = "Versao do assistente nao suportada por este aplicativo. Atualize o app"
         private const val ATT_WRITE_OVERHEAD = 3
         const val MAX_PAYLOAD_BYTES = GattValidator.MTU - ATT_WRITE_OVERHEAD
     }

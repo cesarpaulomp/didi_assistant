@@ -11,8 +11,10 @@ object SettingsPayloadBuilder {
         if (state.geminiApiKey.isNotBlank()) result["gemini"] = mapOf("apiKey" to state.geminiApiKey)
         if (state.selectedLanguage.isNotBlank()) result["language"] = state.selectedLanguage
         if (state.selectedVoice.isNotBlank()) result["tts"] = mapOf("selectedVoice" to state.selectedVoice)
-        if (state.selectedAudioInput != null) result["audioInput"] = mapOf("selectedDevice" to state.selectedAudioInput)
-        if (state.selectedAudioOutput != null) result["audioOutput"] = mapOf("selectedDevice" to state.selectedAudioOutput)
+        val audio = mutableMapOf<String, Any?>()
+        if (state.selectedAudioInput != null) audio["selectedInput"] = state.selectedAudioInput
+        if (state.selectedAudioOutput != null) audio["selectedOutput"] = state.selectedAudioOutput
+        if (audio.isNotEmpty()) result["audio"] = audio
         return result
     }
 }

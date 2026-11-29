@@ -66,26 +66,17 @@ class SettingsPayload:
     audio_input: AudioReadSettings
     audio_output: AudioReadSettings
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_state_dict(self, version: str) -> dict[str, Any]:
         return {
+            "version": version,
             "deviceName": self.device_name,
             "wifi": {"ssid": self.wifi.ssid, "hasPassword": self.wifi.has_password},
             "gemini": {"isConfigured": self.gemini.is_configured},
-            "language": {
-                "selected": self.language.selected,
-                "available": [{"code": o.code, "name": o.name} for o in self.language.available],
-            },
-            "tts": {
-                "selectedVoice": self.tts.selected_voice,
-                "availableVoices": [{"id": v.id, "name": v.name} for v in self.tts.available_voices],
-            },
-            "audioInput": {
-                "selectedDevice": self.audio_input.selected_device,
-                "availableDevices": [{"id": d.id, "name": d.name} for d in self.audio_input.available_devices],
-            },
-            "audioOutput": {
-                "selectedDevice": self.audio_output.selected_device,
-                "availableDevices": [{"id": d.id, "name": d.name} for d in self.audio_output.available_devices],
+            "language": {"selected": self.language.selected},
+            "tts": {"selectedVoice": self.tts.selected_voice},
+            "audio": {
+                "selectedInput": self.audio_input.selected_device,
+                "selectedOutput": self.audio_output.selected_device,
             },
         }
 

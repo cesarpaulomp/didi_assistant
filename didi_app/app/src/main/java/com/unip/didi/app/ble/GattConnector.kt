@@ -52,10 +52,18 @@ class GattConnector(context: Context) {
         gatt = device.connectGatt(appContext, false, callback, BluetoothDevice.TRANSPORT_LE)
     }
 
+    fun readSettings(onResult: (String, String) -> Unit, onError: (String) -> Unit) {
+        readCharacteristic(BleUuids.SETTINGS_CHARACTERISTIC_UUID, onError) { stateJson ->
+            readCharacteristic(BleUuids.HARDWARE_CHARACTERISTIC_UUID, onError) { hardwareJson ->
+                onResult(stateJson, hardwareJson)
+            }
+        }
+    }
+
     @SuppressLint("MissingPermission")
-    fun readSettings(onResult: (String) -> Unit, onError: (String) -> Unit) {
+    private fun readCharacteristic(uuid: String, onError: (String) -> Unit, onResult: (String) -> Unit) {
         val currentGatt = gatt
-        val characteristic = settingsCharacteristic()
+        val characteristic = characteristicFor(uuid)
         if (currentGatt == null || characteristic == null) {
             onError("Conexao BLE indisponivel")
             return
@@ -116,9 +124,12 @@ class GattConnector(context: Context) {
         gatt = null
     }
 
-    private fun settingsCharacteristic(): BluetoothGattCharacteristic? {
+    private fun settingsCharacteristic(): BluetoothGattCharacteristic? =
+        characteristicFor(BleUuids.SETTINGS_CHARACTERISTIC_UUID)
+
+    private fun characteristicFor(uuid: String): BluetoothGattCharacteristic? {
         return gatt?.getService(UUID.fromString(BleUuids.SERVICE_UUID))
-            ?.getCharacteristic(UUID.fromString(BleUuids.SETTINGS_CHARACTERISTIC_UUID))
+            ?.getCharacteristic(UUID.fromString(uuid))
     }
 
     private fun cancelTimeout() {

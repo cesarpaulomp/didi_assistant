@@ -3,6 +3,9 @@ package com.unip.didi.app.ui.screens.settings
 import com.unip.didi.app.wifi.WifiNetwork
 
 data class DeviceSettingsState(
+    val agentVersion: String = "1.0",
+    val versionIncompatible: Boolean = false,
+    val hardwareTruncated: Boolean = false,
     val loadId: Int = 0,
     val wifiNetworks: List<WifiNetwork> = emptyList(),
     val wifiScanError: String? = null,

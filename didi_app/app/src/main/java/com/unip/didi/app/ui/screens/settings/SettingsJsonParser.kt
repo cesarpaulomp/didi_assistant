@@ -6,36 +6,31 @@ import org.json.JSONObject
 
 object SettingsJsonParser {
     @Throws(JSONException::class)
-    fun parse(json: String): SettingsPayload {
-        val root = JSONObject(json)
-        val wifi = root.getJSONObject("wifi")
-        val gemini = root.getJSONObject("gemini")
-        val language = root.getJSONObject("language")
-        val tts = root.getJSONObject("tts")
-        val audioInput = root.getJSONObject("audioInput")
-        val audioOutput = root.getJSONObject("audioOutput")
+    fun parse(stateJson: String, hardwareJson: String): SettingsPayload {
+        val state = JSONObject(stateJson)
+        val hardware = JSONObject(hardwareJson)
+        val version = state.getString("version")
+        val wifi = state.getJSONObject("wifi")
+        val gemini = state.getJSONObject("gemini")
+        val language = state.getJSONObject("language")
+        val tts = state.getJSONObject("tts")
+        val audio = state.getJSONObject("audio")
 
         return SettingsPayload(
-            deviceName = root.optString("deviceName", ""),
+            deviceName = state.optString("deviceName", ""),
             wifiSsid = nullableString(wifi, "ssid"),
             wifiHasPassword = wifi.optBoolean("hasPassword", false),
             geminiIsConfigured = gemini.optBoolean("isConfigured", false),
             selectedLanguage = language.optString("selected", "pt-BR"),
-            availableLanguages = language.getJSONArray("available").objects().map {
-                LanguageOptionDto(it.getString("code"), it.getString("name"))
-            },
+            availableLanguages = AgentCatalogProvider.languages(version),
             selectedVoice = tts.optString("selectedVoice", ""),
-            availableVoices = tts.getJSONArray("availableVoices").objects().map {
-                VoiceOptionDto(it.getString("id"), it.getString("name"))
-            },
-            selectedAudioInput = nullableString(audioInput, "selectedDevice"),
-            availableAudioInputs = audioInput.getJSONArray("availableDevices").objects().map {
-                AudioDeviceDto(it.getString("id"), it.getString("name"))
-            },
-            selectedAudioOutput = nullableString(audioOutput, "selectedDevice"),
-            availableAudioOutputs = audioOutput.getJSONArray("availableDevices").objects().map {
-                AudioDeviceDto(it.getString("id"), it.getString("name"))
-            }
+            availableVoices = AgentCatalogProvider.voices(version),
+            selectedAudioInput = nullableString(audio, "selectedInput"),
+            availableAudioInputs = hardware.getJSONArray("audioInputs").devices(),
+            selectedAudioOutput = nullableString(audio, "selectedOutput"),
+            availableAudioOutputs = hardware.getJSONArray("audioOutputs").devices(),
+            agentVersion = version,
+            hardwareTruncated = hardware.optBoolean("truncated", false)
         )
     }
 
@@ -43,6 +38,9 @@ object SettingsJsonParser {
         return if (obj.isNull(key)) null else obj.optString(key, "").ifEmpty { null }
     }
 
-    private fun JSONArray.objects(): List<JSONObject> =
-        (0 until length()).map { getJSONObject(it) }
+    private fun JSONArray.devices(): List<AudioDeviceDto> =
+        (0 until length()).map { index ->
+            val item = getJSONObject(index)
+            AudioDeviceDto(item.getString("id"), item.getString("name"))
+        }
 }

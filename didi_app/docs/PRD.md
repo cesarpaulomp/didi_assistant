@@ -1,8 +1,8 @@
 # Projeto Didi App — Aplicativo Android de Configuração e Controle
 
 - **Projeto:** `didi_app`
-- **Versão:** `1.0.0`
-- **Data da Versão:** 2026-11-21
+- **Versão:** `1.0.1`
+- **Data da Versão:** 2026-11-29
 - **Status:** Aprovado
 
 ---
@@ -17,8 +17,11 @@ Como o `didi_agent` não possui interface visual nem monitor (headless), o `didi
 ## 2. Responsabilidades Principais
 1. **Descoberta e Pareamento BLE:** Escanear e conectar-se ao serviço GATT do Didi (UUID `0000D1D1-0000-1000-8000-00805F9B34FB`).
 2. **Descoberta de Wi-Fi:** O próprio smartphone escaneia as redes Wi-Fi disponíveis e permite ao usuário selecionar o SSID e digitar a senha para enviar ao assistente.
-3. **Leitura de Configurações (GET):** Obter do Didi o estado atual (status Wi-Fi com booleanos de proteção, opções de idiomas, vozes TTS, microfones e saídas de áudio).
-4. **Envio Atômico de Configurações (POST):** Enviar todas as opções selecionadas pelo usuário de uma só vez para serem persistidas no SQLite do Didi.
+3. **Leitura Particionada de Configurações (GET):** Obter do Didi o estado atual via leituras sequenciais particionadas abaixo do teto ATT (511 bytes):
+   - *Settings Characteristic (`0000D1D2`)* para estado ativo e versão.
+   - *Hardware Devices Characteristic (`0000D1D3`)* para microfones e saídas de áudio ALSA.
+4. **Resolução Local de Catálogos:** Determinar idiomas e vozes estáticas localmente via catálogo do app correspondente à versão reportada.
+5. **Envio Atômico de Configurações (POST):** Enviar todas as opções selecionadas pelo usuário de uma só vez (abaixo do teto ATT de 509 bytes) para serem persistidas no SQLite do Didi.
 
 ---
 

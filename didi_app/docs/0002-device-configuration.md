@@ -1,8 +1,8 @@
 # Especificação Técnica: Telas de Configuração e Parametrização do Assistente
 
 - **ID do Documento:** `0002-device-configuration`
-- **Versão:** `1.0.2`
-- **Data da Versão:** 2026-11-23
+- **Versão:** `1.0.5`
+- **Data da Versão:** 2026-11-29
 - **Status:** Especificação de Implementação
 - **Componentes Relacionados:** `didi_app/app/src/main/java/com/unip/didi/app/ui/navigation/`, `didi_app/app/src/main/java/com/unip/didi/app/ui/screens/settings/`, `didi_app/app/src/main/java/com/unip/didi/app/wifi/`, `didi_app/app/src/main/java/com/unip/didi/app/ble/`
 
@@ -14,37 +14,53 @@ Uma vez estabelecida a conexão BLE com o assistente Didi através da tela Home 
 
 A barra superior da tela inclui navegação de retorno (*Back Arrow* ou botão "Desconectar"), permitindo ao usuário voltar à tela Home de seleção de dispositivos de forma segura, encerrando ou pausando a sessão GATT atual.
 
+Devido às restrições estritas de MTU da camada Bluetooth Low Energy (BLE) no protocolo ATT (onde o tamanho de atributo máximo é de 512 bytes), o serviço GATT é arquitetado em **características particionadas**:
+1. **Settings Characteristic (`0000D1D2-0000-1000-8000-00805F9B34FB`):** Retorna os valores e seleções ativas do usuário e versão do agente (`version: "1.0"`).
+2. **Hardware Devices Characteristic (`0000D1D3-0000-1000-8000-00805F9B34FB`):** Retorna exclusivamente a lista de componentes físicos detectados no Raspberry Pi (microfones e saídas de áudio ALSA) com garantia de teto em bytes UTF-8 (máximo 480 bytes).
+3. **Catálogos Estáticos Embarcados no App:** Listas de opções não relacionadas a hardware (como idiomas disponíveis e catálogo de vozes TTS) **não são transmitidas via BLE**. O aplicativo móvel determina e provê essas opções localmente baseado na versão do agente (`version`).
+
 As configurações contemplam:
 1. **Identificação do Dispositivo:** Personalização do nome da rede Bluetooth/Dispositivo (ex: *"Didi Sala"*, *"Didi Quarto"*).
 2. **Conexão Wi-Fi Local:** Escaneamento de redes ao redor pelo próprio smartphone Android e inserção de senha.
 3. **Credenciais de Inteligência:** Configuração segura da chave de API do Google Gemini.
-4. **Voz e Idioma:** Seleção de idioma operacional e voz de síntese TTS.
-5. **Hardware de Áudio:** Seleção do microfone (captura ALSA) e da saída de áudio (P2 3.5mm, HDMI ou USB).
+4. **Voz e Idioma:** Seleção de idioma operacional e voz de síntese TTS (resolvidas localmente pelo app a partir da versão do agente).
+5. **Hardware de Áudio:** Seleção do microfone (captura ALSA) e da saída de áudio (P2 3.5mm, HDMI ou USB) a partir das opções dinâmicas enviadas pelo hardware na característica dedicada.
 
 ---
 
 ## 2. Casos de Uso
 
-### UC01: Carga e Exibição das Configurações Atuais (GET BLE)
+### UC01: Carga e Exibição das Configurações Atuais (GET BLE Sequencial)
 - **Ator Principal:** Usuário final (App Mobile).
 - **Pré-condições:** 
-  - Conexão BLE ativa com o assistente Didi.
+  - Conexão BLE ativa com o assistente Didi com MTU negociado em 512 bytes.
 - **Fluxo Principal:**
-  1. Ao abrir a tela `DeviceSettingsScreen`, o app envia o comando de leitura (`readCharacteristic`) para a característica `0000D1D2-0000-1000-8000-00805F9B34FB`.
-  2. O Didi responde com o payload JSON estruturado contendo:
+  1. Ao abrir a tela `DeviceSettingsScreen`, o app inicia a **leitura estritamente sequencial** (respeitando a regra do stack GATT Android de uma única operação pendente por vez):
+     - **Passo 1 (Settings Characteristic `0000D1D2-...`):** O app dispara `readCharacteristic(settingsChar)`.
+     - **Passo 2 (Hardware Devices Characteristic `0000D1D3-...`):** Somente após o callback `onCharacteristicRead` da primeira característica retornar sucesso, o app dispara a leitura `readCharacteristic(hardwareChar)`.
+  2. O Didi responde na `0000D1D2-...` com:
+     - `version`: Versão do agente / protocolo (`"1.0"`).
      - `deviceName`: Nome configurado do assistente (ex: `"Didi Sala"`).
      - `wifi`: Objeto com `ssid` e booleano `hasPassword`.
      - `gemini`: Booleano `isConfigured`.
-     - `language`: Idioma selecionado e lista de idiomas disponíveis (`available`).
-     - `tts`: Voz selecionada e lista de vozes disponíveis (`availableVoices`).
-     - `audioInput`: Microfone selecionado e lista de microfones detectados (`availableDevices`).
-     - `audioOutput`: Saída selecionada e lista de saídas detectadas (`availableDevices`).
-  3. O app utiliza `SettingsMapper.toState(payload)` para popular os campos e seletores da interface de forma reativa no `DeviceSettingsState`.
-  4. Indicadores de segurança são apresentados:
+     - `language`: Objeto com o idioma selecionado (`selected`).
+     - `tts`: Objeto com a voz selecionada (`selectedVoice`).
+     - `audio`: Objeto com as escolhas ativas (`selectedInput`, `selectedOutput`).
+     *(Estimativa baseada em simulação com dados extensos: ~306 bytes, limite estrito do protocolo ATT: 511 bytes)*.
+  3. O Didi responde na `0000D1D3-...` com:
+     - `audioInputs`: Lista de microfones detectados no hardware ALSA (`id` e `name`).
+     - `audioOutputs`: Lista de saídas de áudio detectadas no hardware ALSA (`id` e `name`).
+     - `truncated`: Booleano indicando se houve truncamento/omissão para respeitar o teto em bytes.
+     *(Teto máximo garantido por algoritmo em bytes UTF-8: 480 bytes, margem segura abaixo do limite ATT de 511 bytes)*.
+  4. O app avalia o campo `version`:
+     - O app compara numericamente as versões (`major.minor`). Se `major == 1`, consulta o catálogo local `AgentCatalogProvider.getLanguages("1.0")` e `AgentCatalogProvider.getVoices("1.0")`.
+  5. O app consolida os dados via `SettingsMapper.toState(...)` para popular de forma reativa o `DeviceSettingsState`.
+  6. Indicadores de segurança são apresentados:
      - Se `wifi.hasPassword` for `true`, o campo de senha do Wi-Fi exibe o placeholder `"•••••••• (Salva)"`.
      - Se `gemini.isConfigured` for `true`, o campo da chave de API exibe o placeholder `"Chave configurada (deixe em branco para manter)"`.
 - **Fluxos Alternativos / Exceções:**
   - **Falha de Leitura ou Timeout:** Exibe tela de erro com opção "Recarregar Configurações". Se persistir, sugere reconectar ao Bluetooth.
+  - **Versão Incompatível:** Caso o agente retorne uma versão desconhecida ou com `major > 1` (ex: `"2.0"` em um app que conhece até a família `"1.x"`), o app exibe um diálogo de aviso de incompatibilidade de versão e **bloqueia o botão de salvar**, evitando que opções divergentes corrompam o dispositivo.
 
 ### UC02: Escaneamento e Seleção de Wi-Fi Local pelo Smartphone
 - **Ator Principal:** Usuário final (App Mobile).
@@ -85,9 +101,10 @@ As configurações contemplam:
      - Inclui `deviceName` apenas se não estiver em branco (com `.trim()`).
      - Monta o bloco `wifi` com `ssid` e `password` apenas se fornecidos.
      - Monta o bloco `gemini` com `apiKey` apenas se fornecido.
-     - Monta os blocos de `language`, `tts.selectedVoice`, `audioInput.selectedDevice` e `audioOutput.selectedDevice`.
+     - Monta `language` e `tts.selectedVoice`.
+     - Monta o objeto unificado `audio` com `selectedInput` e `selectedOutput` (espelhando a mesma chave do GET).
      - Preserva credenciais e valores no SQLite do assistente ao omitir campos vazios.
-  4. O app escreve o payload na característica GATT `0000D1D2-0000-1000-8000-00805F9B34FB`.
+  4. O app escreve o payload na característica GATT `0000D1D2-0000-1000-8000-00805F9B34FB` (respeitando o limite de escrita direta do ATT de **509 bytes** para MTU 512 − 3; payload estimado: ~352 bytes).
   5. O app se inscreve para receber a notificação BLE de confirmação (`{"status":"success"}`).
   6. Ao receber confirmação de sucesso:
      - O app exibe mensagem de sucesso (*Snackbar* / Dialog de confirmação).
@@ -130,6 +147,7 @@ A tela principal `DeviceSettingsScreen` é organizada em seções com cartões M
 
 ```kotlin
 data class DeviceSettingsState(
+    val agentVersion: String = "1.0",
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
     val deviceName: String = "",
@@ -155,9 +173,18 @@ data class DeviceSettingsState(
 
 ## 4. Integração BLE e Contratos com didi_agent
 
-### 4.1. Payload Consumido (Leitura - GET)
+O serviço GATT do Didi opera sob o Service UUID `0000D1D1-0000-1000-8000-00805F9B34FB` e divide a leitura de dados em duas características distintas com leituras estritamente sequenciais no cliente BLE:
+
+### 4.1. Característica 1: Settings Characteristic (`0000D1D2-0000-1000-8000-00805F9B34FB`)
+
+- **Propriedades:** `READ`, `WRITE`, `NOTIFY`
+- **Tamanho Estimado (GET):** **~306 bytes** (Limite ATT: **511 bytes**).
+- **Tamanho Estimado (POST):** **~352 bytes** (Limite ATT Write: **509 bytes**).
+
+#### Payload Consumido na Leitura (GET):
 ```json
 {
+  "version": "1.0",
   "deviceName": "Didi Sala",
   "wifi": {
     "ssid": "MinhaCasa_5G",
@@ -167,34 +194,59 @@ data class DeviceSettingsState(
     "isConfigured": true
   },
   "language": {
-    "selected": "pt-BR",
-    "available": [
-      { "code": "pt-BR", "name": "Português (Brasil)" },
-      { "code": "en-US", "name": "English (US)" }
-    ]
+    "selected": "pt-BR"
   },
   "tts": {
-    "selectedVoice": "pt-BR-Wavenet-A",
-    "availableVoices": [
-      { "id": "pt-BR-Wavenet-A", "name": "Voz Feminina Padrão" }
-    ]
+    "selectedVoice": "pt-BR-Wavenet-A"
   },
-  "audioInput": {
-    "selectedDevice": "hw:1,0",
-    "availableDevices": [
-      { "id": "hw:1,0", "name": "USB PnP Sound Device (Microphone)" }
-    ]
-  },
-  "audioOutput": {
-    "selectedDevice": "hw:0,0",
-    "availableDevices": [
-      { "id": "hw:0,0", "name": "Headphones (Saída P2 3.5mm)" }
-    ]
+  "audio": {
+    "selectedInput": "hw:1,0",
+    "selectedOutput": "hw:0,0"
   }
 }
 ```
 
-### 4.2. Payload Enviado (Escrita Atômica - POST)
+### 4.2. Característica 2: Hardware Devices Characteristic (`0000D1D3-0000-1000-8000-00805F9B34FB`)
+
+- **Propriedades:** `READ`
+- **Tamanho Estimado no Pi 3:** **~302 bytes** (Teto máximo garantido por algoritmo UTF-8: **480 bytes**, abaixo do limite ATT de **511 bytes**).
+- **Regras de Teto em Bytes:** Serialização UTF-8 direta com `ensure_ascii=False`, corte dinâmico de itens para garantir que o payload jamais ultrapasse 480 bytes, com indicação `truncated: boolean`.
+
+#### Payload Consumido na Leitura (GET):
+```json
+{
+  "audioInputs": [
+    { "id": "hw:1,0", "name": "USB PnP Sound Device (Microphone)" }
+  ],
+  "audioOutputs": [
+    { "id": "hw:0,0", "name": "Headphones (Saída P2 3.5mm)" },
+    { "id": "hw:0,1", "name": "HDMI Audio" },
+    { "id": "hw:1,0", "name": "USB Audio Output" }
+  ],
+  "truncated": false
+}
+```
+
+### 4.3. Mapeamento de Catálogo no App por Versão do Agente (`AgentCatalogProvider`)
+
+Com base no campo `version` retornado pelo assistente (`"1.0"`), o app móvel carrega as opções não relacionadas a hardware disponíveis:
+- A fonte de verdade das opções suportadas na versão `1.0` é o arquivo `didi_agent_py/src/config/supported_options.py`. O app Android mantém um espelho sincronizado desse catálogo.
+
+- **Versão "1.0":**
+  - **Idiomas (`availableLanguages`):**
+    - `pt-BR`: `"Português (Brasil)"`
+    - `en-US`: `"English (US)"`
+    - `es-ES`: `"Español"`
+  - **Vozes TTS (`availableVoices`):**
+    - `pt-BR-Wavenet-A`: `"Voz Feminina Padrão"`
+    - `pt-BR-Wavenet-B`: `"Voz Masculina Padrão"`
+    - `pt-BR-Neural2-A`: `"Neural Natural Feminina"`
+
+> **Regra de Incompatibilidade de Versão:** A comparação de versão é semântica/numérica (`major.minor`). Se o assistente retornar uma versão incompatível (ex: `major > 1`), o aplicativo exibe mensagem de incompatibilidade e **bloqueia o salvamento**, protegendo as configurações do assistente.
+
+### 4.4. Payload Enviado (Escrita Atômica - POST na Característica `0000D1D2-...`)
+
+O formato do bloco de áudio no POST é 100% simétrico e idêntico ao GET:
 ```json
 {
   "deviceName": "Didi Sala",
@@ -209,11 +261,9 @@ data class DeviceSettingsState(
   "tts": {
     "selectedVoice": "pt-BR-Wavenet-A"
   },
-  "audioInput": {
-    "selectedDevice": "hw:1,0"
-  },
-  "audioOutput": {
-    "selectedDevice": "hw:0,0"
+  "audio": {
+    "selectedInput": "hw:1,0",
+    "selectedOutput": "hw:0,0"
   }
 }
 ```

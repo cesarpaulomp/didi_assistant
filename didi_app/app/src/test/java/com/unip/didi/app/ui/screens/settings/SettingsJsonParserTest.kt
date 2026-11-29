@@ -9,60 +9,69 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsJsonParserTest {
-    private val specPayload = """
+    private val stateJson = """
         {
+          "version": "1.0",
           "deviceName": "Didi Sala",
           "wifi": { "ssid": "MinhaCasa_5G", "hasPassword": true },
           "gemini": { "isConfigured": true },
-          "language": {
-            "selected": "pt-BR",
-            "available": [
-              { "code": "pt-BR", "name": "Português (Brasil)" },
-              { "code": "en-US", "name": "English (US)" }
-            ]
-          },
-          "tts": {
-            "selectedVoice": "pt-BR-Wavenet-A",
-            "availableVoices": [ { "id": "pt-BR-Wavenet-A", "name": "Voz Feminina Padrão" } ]
-          },
-          "audioInput": {
-            "selectedDevice": "hw:1,0",
-            "availableDevices": [ { "id": "hw:1,0", "name": "USB PnP Sound Device (Microphone)" } ]
-          },
-          "audioOutput": {
-            "selectedDevice": "hw:0,0",
-            "availableDevices": [ { "id": "hw:0,0", "name": "Headphones (Saída P2 3.5mm)" } ]
-          }
+          "language": { "selected": "en-US" },
+          "tts": { "selectedVoice": "pt-BR-Wavenet-A" },
+          "audio": { "selectedInput": "hw:1,0", "selectedOutput": "hw:0,0" }
+        }
+    """.trimIndent()
+
+    private val hardwareJson = """
+        {
+          "audioInputs": [ { "id": "hw:1,0", "name": "USB PnP Sound Device" } ],
+          "audioOutputs": [
+            { "id": "hw:0,0", "name": "Headphones" },
+            { "id": "hw:0,1", "name": "HDMI Audio" }
+          ],
+          "truncated": true
         }
     """.trimIndent()
 
     @Test
-    fun parsesSpecPayload() {
-        val payload = SettingsJsonParser.parse(specPayload)
+    fun parsesStateAndHardwareIntoPayload() {
+        val payload = SettingsJsonParser.parse(stateJson, hardwareJson)
         assertEquals("Didi Sala", payload.deviceName)
         assertEquals("MinhaCasa_5G", payload.wifiSsid)
         assertTrue(payload.wifiHasPassword)
         assertTrue(payload.geminiIsConfigured)
-        assertEquals("pt-BR", payload.selectedLanguage)
-        assertEquals(
-            listOf(LanguageOptionDto("pt-BR", "Português (Brasil)"), LanguageOptionDto("en-US", "English (US)")),
-            payload.availableLanguages
-        )
+        assertEquals("en-US", payload.selectedLanguage)
         assertEquals("pt-BR-Wavenet-A", payload.selectedVoice)
-        assertEquals(listOf(VoiceOptionDto("pt-BR-Wavenet-A", "Voz Feminina Padrão")), payload.availableVoices)
         assertEquals("hw:1,0", payload.selectedAudioInput)
-        assertEquals(listOf(AudioDeviceDto("hw:1,0", "USB PnP Sound Device (Microphone)")), payload.availableAudioInputs)
         assertEquals("hw:0,0", payload.selectedAudioOutput)
-        assertEquals(listOf(AudioDeviceDto("hw:0,0", "Headphones (Saída P2 3.5mm)")), payload.availableAudioOutputs)
+        assertEquals(listOf(AudioDeviceDto("hw:1,0", "USB PnP Sound Device")), payload.availableAudioInputs)
+        assertEquals(2, payload.availableAudioOutputs.size)
+        assertEquals("1.0", payload.agentVersion)
+        assertTrue(payload.hardwareTruncated)
     }
 
     @Test
-    fun nullAndEmptySelectionsBecomeNull() {
-        val json = specPayload
-            .replace("\"ssid\": \"MinhaCasa_5G\"", "\"ssid\": null")
-            .replace("\"selectedDevice\": \"hw:1,0\"", "\"selectedDevice\": null")
-            .replace("\"selectedDevice\": \"hw:0,0\"", "\"selectedDevice\": \"\"")
-        val payload = SettingsJsonParser.parse(json)
+    fun languageAndVoiceCatalogsComeFromLocalProvider() {
+        val payload = SettingsJsonParser.parse(stateJson, hardwareJson)
+        assertEquals(AgentCatalogProvider.languages("1.0"), payload.availableLanguages)
+        assertEquals(AgentCatalogProvider.voices("1.0"), payload.availableVoices)
+    }
+
+    @Test
+    fun incompatibleVersionKeepsVersionAndEmptyCatalogs() {
+        val json = stateJson.replace("\"version\": \"1.0\"", "\"version\": \"2.0\"")
+        val payload = SettingsJsonParser.parse(json, hardwareJson)
+        assertEquals("2.0", payload.agentVersion)
+        assertTrue(payload.availableLanguages.isEmpty())
+        assertTrue(payload.availableVoices.isEmpty())
+    }
+
+    @Test
+    fun nullSelectionsAndEmptySsidBecomeNull() {
+        val json = stateJson
+            .replace("\"ssid\": \"MinhaCasa_5G\"", "\"ssid\": \"\"")
+            .replace("\"selectedInput\": \"hw:1,0\"", "\"selectedInput\": null")
+            .replace("\"selectedOutput\": \"hw:0,0\"", "\"selectedOutput\": null")
+        val payload = SettingsJsonParser.parse(json, hardwareJson)
         assertNull(payload.wifiSsid)
         assertNull(payload.selectedAudioInput)
         assertNull(payload.selectedAudioOutput)
@@ -70,33 +79,52 @@ class SettingsJsonParserTest {
 
     @Test
     fun missingOptionalFieldsUseDefaults() {
-        val json = """
+        val minimalState = """
             {
+              "version": "1.0",
               "wifi": {},
               "gemini": {},
-              "language": { "available": [] },
-              "tts": { "availableVoices": [] },
-              "audioInput": { "availableDevices": [] },
-              "audioOutput": { "availableDevices": [] }
+              "language": {},
+              "tts": {},
+              "audio": {}
             }
         """.trimIndent()
-        val payload = SettingsJsonParser.parse(json)
+        val minimalHardware = """{"audioInputs": [], "audioOutputs": []}"""
+        val payload = SettingsJsonParser.parse(minimalState, minimalHardware)
         assertEquals("", payload.deviceName)
         assertNull(payload.wifiSsid)
         assertFalse(payload.wifiHasPassword)
         assertFalse(payload.geminiIsConfigured)
         assertEquals("pt-BR", payload.selectedLanguage)
         assertEquals("", payload.selectedVoice)
+        assertFalse(payload.hardwareTruncated)
     }
 
     @Test
-    fun missingRequiredBlockThrows() {
-        val json = specPayload.replace("\"wifi\"", "\"wifiX\"")
-        assertThrows(JSONException::class.java) { SettingsJsonParser.parse(json) }
+    fun missingVersionThrows() {
+        val json = stateJson.replace("\"version\": \"1.0\",", "")
+        assertThrows(JSONException::class.java) { SettingsJsonParser.parse(json, hardwareJson) }
     }
 
     @Test
-    fun invalidJsonThrows() {
-        assertThrows(JSONException::class.java) { SettingsJsonParser.parse("{invalid") }
+    fun missingRequiredStateBlockThrows() {
+        val json = stateJson.replace("\"wifi\"", "\"wifiX\"")
+        assertThrows(JSONException::class.java) { SettingsJsonParser.parse(json, hardwareJson) }
+    }
+
+    @Test
+    fun missingHardwareListThrows() {
+        val json = """{"audioInputs": []}"""
+        assertThrows(JSONException::class.java) { SettingsJsonParser.parse(stateJson, json) }
+    }
+
+    @Test
+    fun invalidStateJsonThrows() {
+        assertThrows(JSONException::class.java) { SettingsJsonParser.parse("{invalid", hardwareJson) }
+    }
+
+    @Test
+    fun invalidHardwareJsonThrows() {
+        assertThrows(JSONException::class.java) { SettingsJsonParser.parse(stateJson, "{invalid") }
     }
 }

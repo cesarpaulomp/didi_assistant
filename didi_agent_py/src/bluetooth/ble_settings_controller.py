@@ -5,6 +5,8 @@ import json
 from typing import Any, Protocol
 
 from src.bluetooth.ble_constants import DEFAULT_DEVICE_NAME
+from src.bluetooth.hardware_payload import build_hardware_payload, to_json
+from src.config.supported_options import PROTOCOL_VERSION
 from src.settings.settings_service import SettingsService, ValidationError
 from src.settings.settings_types import SettingsWritePayload, WifiWriteInput, GeminiWriteInput
 
@@ -20,7 +22,18 @@ class BleSettingsController:
 
     async def handle_read(self) -> str:
         payload = await self._service.get_settings()
-        return json.dumps(payload.to_dict())
+        return to_json(payload.to_state_dict(PROTOCOL_VERSION))
+
+    async def handle_hardware_read(self) -> str:
+        payload = await self._service.get_settings()
+        return to_json(
+            build_hardware_payload(
+                payload.audio_input.available_devices,
+                payload.audio_output.available_devices,
+                payload.audio_input.selected_device,
+                payload.audio_output.selected_device,
+            )
+        )
 
     async def handle_write(self, data: str) -> None:
         try:
@@ -46,8 +59,7 @@ class BleSettingsController:
         wifi_raw = raw.get("wifi") or {}
         gemini_raw = raw.get("gemini") or {}
         tts_raw = raw.get("tts") or {}
-        audio_input_raw = raw.get("audioInput") or {}
-        audio_output_raw = raw.get("audioOutput") or {}
+        audio_raw = raw.get("audio") or {}
 
         return SettingsWritePayload(
             device_name=raw.get("deviceName"),
@@ -58,8 +70,8 @@ class BleSettingsController:
             gemini=GeminiWriteInput(api_key=gemini_raw.get("apiKey")),
             language=raw.get("language"),
             tts_selected_voice=tts_raw.get("selectedVoice"),
-            audio_input_device=audio_input_raw.get("selectedDevice"),
-            audio_output_device=audio_output_raw.get("selectedDevice"),
+            audio_input_device=audio_raw.get("selectedInput"),
+            audio_output_device=audio_raw.get("selectedOutput"),
         )
 
     async def _notify_error(self, message: str) -> None:

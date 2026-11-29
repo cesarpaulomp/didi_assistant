@@ -1,7 +1,7 @@
 # Diretrizes Técnicas e Padrões de Desenvolvimento (TECH.md)
 
-- **Versão:** `1.0.1`
-- **Data da Versão:** 2026-11-28
+- **Versão:** `1.0.2`
+- **Data da Versão:** 2026-11-29
 - **Status:** Ativo
 - **Ambiente/Linguagem:** Python 3.11+
 
@@ -30,7 +30,18 @@ Todos os arquivos de documentação técnica (`docs/*.md`) devem conter um cabe�
 
 ---
 
-## 2. Cobertura de Testes e Regras de Negócio (Mandatório)
+## 2. Limites de Engenharia de Protocolo BLE (GATT / ATT MTU)
+
+### 2.1. Limites Estritos de Tamanho de Payload
+- **Teto do Atributo ATT:** 512 bytes.
+- **Teto de Leitura Direta (Read Response):** MTU − 1 bytes (**511 bytes** para MTU negociado em 512).
+- **Teto de Escrita Direta (Write Request):** MTU − 3 bytes (**509 bytes** para MTU negociado em 512).
+- **Regra de Serialização UTF-8:** Payloads JSON transmitidos pelo BLE devem ser serializados com `ensure_ascii=False` e aferidos em contagem real de bytes UTF-8 (`len(json_str.encode('utf-8'))`).
+- **Teto Seguro da Característica de Hardware:** A característica `0000D1D3` aplica poda automática de itens excedentes para garantir um limite estrito de **480 bytes** em UTF-8.
+
+---
+
+## 3. Cobertura de Testes e Regras de Negócio (Mandatório)
 
 ### Regra 1: Cobertura de Testes Unitários de 100% e Validação de Casos de Uso
 - **100% de Cobertura de Linhas (Line Coverage):** Todo código-fonte criado ou alterado em `src/` deve possuir testes unitários correspondentes executados via `pytest` com plugin `pytest-cov`, garantindo 100% de cobertura de linhas (`statements`, `branches`, `functions` e `lines`).

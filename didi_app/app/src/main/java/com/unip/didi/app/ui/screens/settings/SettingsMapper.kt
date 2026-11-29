@@ -16,6 +16,9 @@ object SettingsMapper {
             availableAudioInputs = payload.availableAudioInputs,
             selectedAudioOutput = payload.selectedAudioOutput,
             availableAudioOutputs = payload.availableAudioOutputs,
+            agentVersion = payload.agentVersion,
+            versionIncompatible = !AgentCatalogProvider.isCompatible(payload.agentVersion),
+            hardwareTruncated = payload.hardwareTruncated,
             errorMessage = null
         )
     }

@@ -16,5 +16,7 @@ data class SettingsPayload(
     val selectedAudioInput: String?,
     val availableAudioInputs: List<AudioDeviceDto>,
     val selectedAudioOutput: String?,
-    val availableAudioOutputs: List<AudioDeviceDto>
+    val availableAudioOutputs: List<AudioDeviceDto>,
+    val agentVersion: String = "1.0",
+    val hardwareTruncated: Boolean = false
 )

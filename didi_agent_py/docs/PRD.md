@@ -1,7 +1,7 @@
 # Projeto Didi — Assistente de Voz DIY (IoT)
 
-- **Versão:** `1.0.0`
-- **Data da Versão:** 2026-11-28
+- **Versão:** `1.0.1`
+- **Data da Versão:** 2026-11-29
 - **Status:** Aprovado
 - **Ambiente/Linguagem:** Python 3.11+
 
@@ -12,6 +12,7 @@ O **Didi** é um assistente de voz inteligente e extensível projetado para roda
 
 **Não há interface web ou interface gráfica desktop neste projeto.** Toda a interação com o usuário ocorre exclusivamente por dois canais:
 1. **Canal de Configuração (Bluetooth Low Energy - BLE):** Comunicação com um aplicativo mobile dedicado para pareamento inicial e gerenciamento de configurações (Wi-Fi, chave de API do Gemini, seleção de voz TTS, microfone e saída de áudio).
+   - O protocolo adota características particionadas para garantir que nenhum payload ultrapasse o limite de **511 bytes** de leitura direta e **509 bytes** de escrita direta do ATT (com MTU 512).
 2. **Canal de Operação (Voz):** Escuta passiva em busca da palavra de ativação (*wake word*) **"Didi"** (com breve pausa de até 1 segundo), seguida de captura do comando, processamento pela IA e resposta falada.
 
 ---

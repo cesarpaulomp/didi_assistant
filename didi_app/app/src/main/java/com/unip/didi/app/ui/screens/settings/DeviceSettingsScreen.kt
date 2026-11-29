@@ -1,14 +1,17 @@
 package com.unip.didi.app.ui.screens.settings
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.clickable
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
@@ -71,6 +74,14 @@ fun DeviceSettingsScreen(
                 return@Column
             }
 
+            if (state.versionIncompatible) {
+                Text("Versao do assistente (${state.agentVersion}) nao suportada por este aplicativo. Atualize o app para configurar.")
+                return@Column
+            }
+            if (state.hardwareTruncated) {
+                Text("Algumas opcoes de audio foram omitidas pelo assistente por limite de tamanho.")
+            }
+
             val nameError = DeviceNameValidator.errorFor(local.deviceName)
             OutlinedTextField(
                 value = local.deviceName,
@@ -118,6 +129,32 @@ fun DeviceSettingsScreen(
                     }
                 }
             )
+
+            OptionSelector(
+                label = "Idioma",
+                selectedId = local.selectedLanguage,
+                options = local.availableLanguages.map { it.code to it.name },
+                onSelect = { local = local.copy(selectedLanguage = it) }
+            )
+            OptionSelector(
+                label = "Voz",
+                selectedId = local.selectedVoice,
+                options = local.availableVoices.map { it.id to it.name },
+                onSelect = { local = local.copy(selectedVoice = it) }
+            )
+            OptionSelector(
+                label = "Microfone",
+                selectedId = local.selectedAudioInput,
+                options = local.availableAudioInputs.map { it.id to it.name },
+                onSelect = { local = local.copy(selectedAudioInput = it) }
+            )
+            OptionSelector(
+                label = "Saida de audio",
+                selectedId = local.selectedAudioOutput,
+                options = local.availableAudioOutputs.map { it.id to it.name },
+                onSelect = { local = local.copy(selectedAudioOutput = it) }
+            )
+
             if (state.isSaving) {
                 CircularProgressIndicator()
             } else {
@@ -142,6 +179,33 @@ fun DeviceSettingsScreen(
                     onSelect = { network ->
                         local = local.copy(wifiSsid = network.ssid)
                         showWifiSheet = false
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OptionSelector(
+    label: String,
+    selectedId: String?,
+    options: List<Pair<String, String>>,
+    onSelect: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectedName = options.firstOrNull { it.first == selectedId }?.second ?: (selectedId ?: "Nenhum")
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = { expanded = true }) {
+            Text("$label: $selectedName")
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { (id, name) ->
+                DropdownMenuItem(
+                    text = { Text(name) },
+                    onClick = {
+                        onSelect(id)
+                        expanded = false
                     }
                 )
             }

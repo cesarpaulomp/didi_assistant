@@ -62,21 +62,23 @@ class SettingsJsonWriterTest {
 }
 
 class DeviceSettingsSaveTest {
-    private val validJson = """
+    private val stateJson = """
         {
+          "version": "1.0",
           "deviceName": "Didi Sala",
           "wifi": { "ssid": "Casa", "hasPassword": true },
           "gemini": { "isConfigured": false },
-          "language": { "selected": "pt-BR", "available": [] },
-          "tts": { "selectedVoice": "v1", "availableVoices": [] },
-          "audioInput": { "selectedDevice": "hw:1,0", "availableDevices": [] },
-          "audioOutput": { "selectedDevice": "hw:0,0", "availableDevices": [] }
+          "language": { "selected": "pt-BR" },
+          "tts": { "selectedVoice": "v1" },
+          "audio": { "selectedInput": "hw:1,0", "selectedOutput": "hw:0,0" }
         }
     """.trimIndent()
 
+    private val hardwareJson = """{"audioInputs": [], "audioOutputs": [], "truncated": false}"""
+
     private fun loadedVm(): DeviceSettingsViewModel {
         val vm = DeviceSettingsViewModel()
-        vm.onSettingsJson(validJson)
+        vm.onSettingsJson(stateJson, hardwareJson)
         return vm
     }
 
@@ -119,6 +121,15 @@ class DeviceSettingsSaveTest {
         val vm = loadedVm()
         assertNull(vm.prepareSave(form(password = "x".repeat(600))))
         assertEquals(DeviceSettingsViewModel.PAYLOAD_TOO_LARGE, vm.state.value.saveError)
+    }
+
+    @Test
+    fun incompatibleAgentVersionBlocksSave() {
+        val vm = DeviceSettingsViewModel()
+        vm.onSettingsJson(stateJson.replace("\"1.0\"", "\"2.0\""), hardwareJson)
+        assertNull(vm.prepareSave(form()))
+        assertEquals(DeviceSettingsViewModel.VERSION_INCOMPATIBLE, vm.state.value.saveError)
+        assertFalse(vm.state.value.isSaving)
     }
 
     @Test

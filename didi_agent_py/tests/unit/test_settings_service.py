@@ -43,7 +43,8 @@ async def test_get_settings_defaults():
     audio.inputs = [__import__("src.settings.settings_types", fromlist=["AudioDevice"]).AudioDevice(id="hw:1,0", name="Mic")]
     audio.outputs = [__import__("src.settings.settings_types", fromlist=["AudioDevice"]).AudioDevice(id="hw:0,0", name="Out")]
     payload = await service.get_settings()
-    d = payload.to_dict()
+    d = payload.to_state_dict("1.0")
+    assert d["version"] == "1.0"
     assert d["deviceName"] == "Didi Assistant"
     assert d["wifi"]["ssid"] is None
     assert d["wifi"]["hasPassword"] is False
@@ -64,15 +65,18 @@ async def test_get_settings_with_values():
     repo.set("audio_input_device", "hw:1,0")
     repo.set("audio_output_device", "hw:0,0")
     payload = await service.get_settings()
-    d = payload.to_dict()
+    d = payload.to_state_dict("1.0")
+    assert "availableLanguages" not in d["language"]
+    assert "available" not in d["language"]
+    assert "audioInput" not in d
     assert d["deviceName"] == "Didi Sala"
     assert d["wifi"]["ssid"] == "MyNet"
     assert d["wifi"]["hasPassword"] is True
     assert d["gemini"]["isConfigured"] is True
     assert d["language"]["selected"] == "en-US"
     assert d["tts"]["selectedVoice"] == SUPPORTED_VOICES[1].id
-    assert d["audioInput"]["selectedDevice"] == "hw:1,0"
-    assert d["audioOutput"]["selectedDevice"] == "hw:0,0"
+    assert d["audio"]["selectedInput"] == "hw:1,0"
+    assert d["audio"]["selectedOutput"] == "hw:0,0"
 
 
 @pytest.mark.asyncio

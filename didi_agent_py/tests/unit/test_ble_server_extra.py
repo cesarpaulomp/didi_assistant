@@ -51,6 +51,26 @@ def test_handle_read_honors_offset_for_long_reads():
     assert server._handle_read(None, object()) == b"abcdefghij"
 
 
+def test_hardware_read_returns_hardware_payload_honoring_offset():
+    from src.bluetooth.ble_constants import HARDWARE_CHARACTERISTIC_UUID
+
+    class HardwareController:
+        async def handle_read(self):
+            return "state"
+
+        async def handle_hardware_read(self):
+            return "abcdefghij"
+
+    server = BleServer(HardwareController(), advertise_factory=None, stop_factory=None)
+
+    class Options:
+        offset = 4
+
+    assert HARDWARE_CHARACTERISTIC_UUID == "0000D1D3-0000-1000-8000-00805F9B34FB"
+    assert server._handle_hardware_read(None, None) == b"abcdefghij"
+    assert server._handle_hardware_read(None, Options()) == b"efghij"
+
+
 def test_run_coro_with_inactive_loop():
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)

@@ -1,8 +1,16 @@
 package com.unip.didi.app.ui.navigation
 
 import android.Manifest
+import android.app.Activity
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -13,11 +21,18 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.unip.didi.app.ble.BleScanner
 import com.unip.didi.app.ble.GattConnector
+import com.unip.didi.app.ble.PermissionGate
+import com.unip.didi.app.ble.PermissionGateEvaluator
 import com.unip.didi.app.ble.PermissionHelper
+import com.unip.didi.app.ui.screens.permission.PermissionGateScreen
 import com.unip.didi.app.ui.screens.scan.ScanDeviceScreen
 import com.unip.didi.app.ui.screens.scan.ScanUiState
 import com.unip.didi.app.ui.screens.scan.ScanViewModel
@@ -45,7 +60,7 @@ fun DidiApp() {
     val loadSettings = {
         settingsViewModel.startLoading()
         connector.readSettings(
-            onResult = { json -> settingsViewModel.onSettingsJson(json) },
+            onResult = { stateJson, hardwareJson -> settingsViewModel.onSettingsJson(stateJson, hardwareJson) },
             onError = { message -> settingsViewModel.onLoadError(message) }
         )
     }
@@ -86,19 +101,47 @@ fun DidiApp() {
         }
     }
 
-    val permissions = remember { PermissionHelper.requiredPermissions() }
-    val launcher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { result ->
-        val allGranted = result.values.all { it }
-        if (allGranted) {
-            viewModel.reset()
-            viewModel.startScan()
-            scannerRef?.start()
-        } else {
-            viewModel.onError("Permissoes de Bluetooth nao concedidas", true)
+    val activity = context as? Activity
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var gateTick by remember { mutableStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) gateTick++
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    var permissionRequested by rememberSaveable { mutableStateOf(false) }
+    val permissions = remember { PermissionHelper.requiredPermissions() }
+    val bleSupported = context.packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)
+    val bluetoothEnabled = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)
+        ?.adapter?.isEnabled == true
+    val permissionsGranted = permissions.all {
+        ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+    }
+    val permanentlyDenied = permissionRequested && !permissionsGranted &&
+        permissions.none { activity?.shouldShowRequestPermissionRationale(it) == true }
+    val locationRequired = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+    val locationEnabled = (context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager)
+        ?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true
+    val gate = PermissionGateEvaluator.evaluate(
+        bleSupported = bleSupported,
+        permissionsGranted = permissionsGranted,
+        permanentlyDenied = permanentlyDenied,
+        bluetoothEnabled = bluetoothEnabled,
+        locationRequired = locationRequired,
+        locationEnabled = locationEnabled
+    )
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { gateTick++ }
+    val enableBluetoothLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { gateTick++ }
+    val enableLocationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { gateTick++ }
 
     val scanner = remember(context) {
         BleScanner(
@@ -108,18 +151,44 @@ fun DidiApp() {
         ).also { scannerRef = it }
     }
 
+    LaunchedEffect(gate) {
+        if (gate == PermissionGate.Ready && current == "scan") {
+            viewModel.reset()
+            viewModel.startScan()
+            scanner.start()
+        }
+    }
+
     when (current) {
-        "scan" -> ScanDeviceScreen(
+        "scan" -> if (gate != PermissionGate.Ready) {
+            PermissionGateScreen(
+                gate = gate,
+                onRequestPermissions = {
+                    permissionRequested = true
+                    permissionLauncher.launch(permissions.toTypedArray())
+                },
+                onOpenAppSettings = {
+                    context.startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", context.packageName, null)
+                        )
+                    )
+                },
+                onEnableBluetooth = {
+                    enableBluetoothLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+                },
+                onEnableLocation = {
+                    enableLocationLauncher.launch(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                }
+            )
+        } else ScanDeviceScreen(
             state = state,
             onStartScan = {
-                if (!scanner.hasPermissions()) {
-                    launcher.launch(permissions.toTypedArray())
-                } else {
-                    scanner.stop()
-                    viewModel.reset()
-                    viewModel.startScan()
-                    scanner.start()
-                }
+                scanner.stop()
+                viewModel.reset()
+                viewModel.startScan()
+                scanner.start()
             },
             onConnect = { device ->
                 scanner.stop()
