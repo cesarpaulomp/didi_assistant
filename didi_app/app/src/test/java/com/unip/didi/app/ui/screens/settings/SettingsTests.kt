@@ -10,6 +10,30 @@ class DeviceNameValidatorTest {
         assertFalse(DeviceNameValidator.isValid("ab"))
         assertFalse(DeviceNameValidator.isValid("a".repeat(25)))
     }
+
+    @Test
+    fun trimsBeforeChecking() {
+        assertFalse(DeviceNameValidator.isValid("  ab  "))
+        assertTrue(DeviceNameValidator.isValid("  abc  "))
+    }
+
+    @Test
+    fun boundariesAreInclusive() {
+        assertTrue(DeviceNameValidator.isValid("abc"))
+        assertTrue(DeviceNameValidator.isValid("a".repeat(24)))
+        assertFalse(DeviceNameValidator.isValid(""))
+    }
+
+    @Test
+    fun errorForReturnsNullWhenValid() {
+        assertEquals(null, DeviceNameValidator.errorFor("Didi Sala"))
+    }
+
+    @Test
+    fun errorForReturnsMessageWhenInvalid() {
+        assertEquals(DeviceNameValidator.MESSAGE, DeviceNameValidator.errorFor("ab"))
+        assertEquals(DeviceNameValidator.MESSAGE, DeviceNameValidator.errorFor("a".repeat(25)))
+    }
 }
 
 class SettingsMapperTest {

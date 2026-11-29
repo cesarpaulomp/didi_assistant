@@ -1,6 +1,11 @@
 package com.unip.didi.app.ui.screens.settings
 
+import com.unip.didi.app.wifi.WifiNetwork
+
 data class DeviceSettingsState(
+    val loadId: Int = 0,
+    val wifiNetworks: List<WifiNetwork> = emptyList(),
+    val wifiScanError: String? = null,
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
     val deviceName: String = "",
@@ -18,5 +23,7 @@ data class DeviceSettingsState(
     val selectedAudioOutput: String? = null,
     val availableAudioOutputs: List<AudioDeviceDto> = emptyList(),
     val errorMessage: String? = null,
-    val saveSuccess: Boolean = false
+    val saveError: String? = null,
+    val saveSuccess: Boolean = false,
+    val nameChangedOnSave: Boolean = false
 )

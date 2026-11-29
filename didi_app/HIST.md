@@ -27,3 +27,8 @@ Este arquivo registra o historico e a rastreabilidade das implementacoes de caso
 | `docs/0002-device-configuration.md` (`UC02`) | `1.0.2` | `2026-11-23` | Update/Refatoracao |
 | `docs/0002-device-configuration.md` (`UC03`) | `1.0.2` | `2026-11-23` | Update/Refatoracao |
 | `docs/0002-device-configuration.md` (`UC04`) | `1.0.2` | `2026-11-23` | Update/Refatoracao |
+| `docs/0001-ble-scan-connect.md` (`UC03`) | `1.0.2` | `2026-11-28` | Nova Implementacao (correcao: a entrada de 2026-11-23 nao correspondia ao codigo) |
+| `docs/0002-device-configuration.md` (`UC01`) | `1.0.2` | `2026-11-28` | Nova Implementacao (correcao: a entrada de 2026-11-23 nao correspondia ao codigo) |
+| `docs/0002-device-configuration.md` (`UC02`) | `1.0.2` | `2026-11-28` | Nova Implementacao (correcao: a entrada de 2026-11-23 nao correspondia ao codigo) |
+| `docs/0002-device-configuration.md` (`UC03`) | `1.0.2` | `2026-11-28` | Nova Implementacao (correcao: a entrada de 2026-11-23 nao correspondia ao codigo) |
+| `docs/0002-device-configuration.md` (`UC04`) | `1.0.2` | `2026-11-28` | Nova Implementacao (correcao: a entrada de 2026-11-23 nao correspondia ao codigo) |

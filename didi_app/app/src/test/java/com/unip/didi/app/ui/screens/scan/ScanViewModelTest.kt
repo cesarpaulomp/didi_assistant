@@ -58,6 +58,25 @@ class ScanViewModelTest {
     }
 
     @Test
+    fun connectedStateAfterHandshake() {
+        val vm = ScanViewModel()
+        vm.startScan()
+        val dev = DiscoveredDevice("Didi Sala", "00:1", -50)
+        vm.connect(dev)
+        vm.onConnected(dev)
+        assertEquals(ScanUiState.Connected(dev), vm.state.value)
+    }
+
+    @Test
+    fun connectFailureGoesToRetryableError() {
+        val vm = ScanViewModel()
+        val dev = DiscoveredDevice("Didi Sala", "00:1", -50)
+        vm.connect(dev)
+        vm.onError("Tempo esgotado ao conectar", true)
+        assertEquals(ScanUiState.Error("Tempo esgotado ao conectar", true), vm.state.value)
+    }
+
+    @Test
     fun errorAndReset() {
         val vm = ScanViewModel()
         vm.startScan()
