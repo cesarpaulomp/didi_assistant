@@ -36,6 +36,21 @@ class RecordingBus:
         self.unexported = (path, interface)
 
 
+def test_handle_read_honors_offset_for_long_reads():
+    class LongController:
+        async def handle_read(self):
+            return "abcdefghij"
+
+    server = BleServer(LongController(), advertise_factory=None, stop_factory=None)
+
+    class Options:
+        offset = 4
+
+    assert server._handle_read(None, None) == b"abcdefghij"
+    assert server._handle_read(None, Options()) == b"efghij"
+    assert server._handle_read(None, object()) == b"abcdefghij"
+
+
 def test_run_coro_with_inactive_loop():
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)

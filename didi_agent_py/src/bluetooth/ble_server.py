@@ -164,8 +164,11 @@ class BleServer:
             await self.start()
 
     def _handle_read(self, svc: Any = None, options: Any = None) -> bytes:
+        # BlueZ calls ReadValue again with an offset for values longer than the
+        # MTU (Read Blob). bluez-peripheral does not slice the value for us.
         value = _run_coro(self._controller.handle_read())
-        return (value or "").encode()
+        offset = getattr(options, "offset", 0) or 0
+        return (value or "").encode()[offset:]
 
     def _handle_write(self, svc: Any = None, data: Any = None, options: Any = None) -> None:
         # bluez-peripheral calls setter(service, data, options); tolerate

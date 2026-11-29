@@ -9,7 +9,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONException
 
-class DeviceSettingsViewModel : ViewModel() {
+class DeviceSettingsViewModel(
+    private val onLog: (String) -> Unit = {}
+) : ViewModel() {
     private val _state = MutableStateFlow(DeviceSettingsState())
     val state: StateFlow<DeviceSettingsState> = _state.asStateFlow()
 
@@ -22,7 +24,8 @@ class DeviceSettingsViewModel : ViewModel() {
         _state.value = try {
             val loaded = SettingsMapper.toState(SettingsJsonParser.parse(json), current)
             loaded.copy(loadId = current.loadId + 1)
-        } catch (_: JSONException) {
+        } catch (e: JSONException) {
+            onLog("Falha ao interpretar configuracoes (${json.length} chars): ${e.message}")
             current.copy(isLoading = false, errorMessage = LOAD_ERROR)
         }
     }

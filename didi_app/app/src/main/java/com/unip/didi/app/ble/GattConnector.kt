@@ -11,6 +11,7 @@ import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import java.util.UUID
 
 class GattConnector(context: Context) {
@@ -27,6 +28,10 @@ class GattConnector(context: Context) {
     private var saveResponse: ((String) -> Unit)? = null
     private var saveFailure: ((String) -> Unit)? = null
     private var saveTimeout: Runnable? = null
+
+    companion object {
+        private const val TAG = "GattConnector"
+    }
 
     @SuppressLint("MissingPermission")
     fun connect(address: String, onReady: () -> Unit, onFailure: (String) -> Unit) {
@@ -221,6 +226,7 @@ class GattConnector(context: Context) {
             status: Int
         ) {
             val bytes = characteristic.value ?: ByteArray(0)
+            Log.d(TAG, "read settings status=$status bytes=${bytes.size}")
             handler.post {
                 if (status == BluetoothGatt.GATT_SUCCESS) {
                     succeedRead(String(bytes, Charsets.UTF_8))

@@ -3,6 +3,7 @@ package com.unip.didi.app.ui.navigation
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -36,7 +37,9 @@ fun DidiApp() {
     }
     val state by viewModel.state.collectAsState()
     val connector = remember(context) { GattConnector(context) }
-    val settingsViewModel = remember { DeviceSettingsViewModel() }
+    val settingsViewModel = remember {
+        DeviceSettingsViewModel(onLog = { message -> Log.e("DidiSettings", message) })
+    }
     val settingsState by settingsViewModel.state.collectAsState()
 
     val loadSettings = {

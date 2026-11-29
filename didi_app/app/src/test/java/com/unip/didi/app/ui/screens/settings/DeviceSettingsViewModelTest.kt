@@ -54,6 +54,15 @@ class DeviceSettingsViewModelTest {
     }
 
     @Test
+    fun invalidJsonIsLoggedWithReason() {
+        val logs = mutableListOf<String>()
+        val vm = DeviceSettingsViewModel(onLog = { logs.add(it) })
+        vm.onSettingsJson("{nope")
+        assertEquals(1, logs.size)
+        assertTrue(logs[0].startsWith("Falha ao interpretar configuracoes (5 chars)"))
+    }
+
+    @Test
     fun readErrorSetsMessageAndReloadRecovers() {
         val vm = DeviceSettingsViewModel()
         vm.startLoading()
