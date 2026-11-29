@@ -34,6 +34,29 @@ def test_sqlite_crud(tmp_path):
     repo.close()
 
 
+def test_sqlite_usable_from_other_threads(tmp_path):
+    import threading
+
+    repo = SqliteSettingsRepository(str(tmp_path / "threads.db"))
+    errors: list[BaseException] = []
+
+    def worker() -> None:
+        try:
+            repo.set("device_name", "Didi Sala")
+            assert repo.get("device_name") == "Didi Sala"
+            repo.set_many({"a": "1"})
+            assert repo.has("a") is True
+            assert "device_name" in repo.all()
+        except BaseException as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    thread.join()
+    repo.close()
+    assert errors == []
+
+
 def test_sqlite_from_connection():
     conn = sqlite3.connect(":memory:")
     repo = SqliteSettingsRepository.from_connection(conn)
