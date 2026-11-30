@@ -5,6 +5,8 @@ object GattValidator {
     const val CONNECT_TIMEOUT_MS = 10_000L
     const val READ_TIMEOUT_MS = 10_000L
     const val SAVE_TIMEOUT_MS = 30_000L
+    const val AUDIO_TIMEOUT_MS = 5_000L
+    const val AUDIO_NO_RESPONSE = "Sem resposta do dispositivo. Verifique a conexao BLE."
 
     private const val GATT_ERROR_133 = 133
 
@@ -16,7 +18,14 @@ object GattValidator {
         val hasSettings = characteristics.any {
             it.equals(BleUuids.SETTINGS_CHARACTERISTIC_UUID, ignoreCase = true)
         }
-        return if (hasSettings) null else "Caracteristica de configuracao nao encontrada"
+        val hasAudioTest = characteristics.any {
+            it.equals(BleUuids.AUDIO_TEST_CHARACTERISTIC_UUID, ignoreCase = true)
+        }
+        return when {
+            !hasSettings -> "Caracteristica de configuracao nao encontrada"
+            !hasAudioTest -> "Caracteristica de teste de audio nao encontrada"
+            else -> null
+        }
     }
 
     fun failureMessage(status: Int): String {

@@ -39,7 +39,9 @@ fun DeviceSettingsScreen(
     onBack: () -> Unit = {},
     onReload: () -> Unit = {},
     onScanWifi: () -> Unit = {},
-    onSave: (DeviceSettingsState) -> Unit = {}
+    onSave: (DeviceSettingsState) -> Unit = {},
+    audioTestState: AudioTestState = AudioTestState.Idle,
+    onTestAudio: () -> Unit = {}
 ) {
     var local by remember(state.loadId) { mutableStateOf(state) }
     var showWifiSheet by remember { mutableStateOf(false) }
@@ -154,6 +156,17 @@ fun DeviceSettingsScreen(
                 options = local.availableAudioOutputs.map { it.id to it.name },
                 onSelect = { local = local.copy(selectedAudioOutput = it) }
             )
+
+            val testing = audioTestState == AudioTestState.Testing || audioTestState == AudioTestState.Playing
+            if (testing) CircularProgressIndicator()
+            Button(onClick = onTestAudio, enabled = !testing) {
+                Text(if (testing) "Tocando." else "Testar Saida de Audio")
+            }
+            when (val audio = audioTestState) {
+                is AudioTestState.Success -> Text("Audio tocado com sucesso em ${audio.outputDevice}")
+                is AudioTestState.Error -> Text("Erro ao tocar audio: ${audio.message}")
+                else -> Unit
+            }
 
             if (state.isSaving) {
                 CircularProgressIndicator()

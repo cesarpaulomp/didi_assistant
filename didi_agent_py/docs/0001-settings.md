@@ -1,11 +1,11 @@
 # Especificação Técnica: Feature de Configurações (BLE & SQLite)
 
 - **ID do Documento:** `0001-settings`
-- **Versão:** `1.0.4`
-- **Data da Versão:** 2026-11-29
+- **Versão:** `1.0.5`
+- **Data da Versão:** 2026-11-30
 - **Status:** Aprovado / Especificação de Implementação
 - **Ambiente/Linguagem:** Python 3.11+
-- **Componentes Relacionados:** `src/bluetooth/`, `src/database/`, `src/audio/`, `src/settings/`, `src/network/`
+- **Componentes Relacionados:** `src/bluetooth/`, `src/database/`, `src/audio/`, `src/settings/`, `src/network/`, `src/assets/`
 
 ---
 
@@ -26,13 +26,20 @@ Conforme especificação Bluetooth Core v4.2/5.0+:
 - Em uma escrita sem resposta / escrita direta (`Write Request`), o limite direto é **MTU − 3 bytes** (**509 bytes**).
 - Além disso, a pilha BLE do Android (`BluetoothGatt`) **não suporta requisições paralelas** (uma nova operação GATT só pode ser disparada após o callback da operação anterior ter retornado).
 
-Para garantir compatibilidade universal, evitar fragmentação e garantir que cada pacote fique rigorosamente abaixo do teto de **511 bytes**, o serviço GATT do Didi adota uma arquitetura particionada em **duas características sequenciais**:
+Para garantir compatibilidade universal, evitar fragmentação e garantir que cada pacote fique rigorosamente abaixo do teto de **511 bytes**, o serviço GATT do Didi adota uma arquitetura particionada em características dedicadas:
 1. **`Settings Characteristic` (`0000D1D2-0000-1000-8000-00805F9B34FB`):**
    - **Propriedades:** `READ`, `WRITE`, `NOTIFY`.
    - **Responsabilidade:** Responsável pelos valores preenchidos/selecionados atualmente pelo usuário ou predefinidos no Raspberry Pi (identificação, versão de catálogo, estado Wi-Fi, Gemini, seleções ativas de idioma, voz e dispositivos de áudio). Também recebe o payload atômico de escrita (POST).
 2. **`Hardware Devices Characteristic` (`0000D1D3-0000-1000-8000-00805F9B34FB`):**
    - **Propriedades:** `READ`.
    - **Responsabilidade:** Responsável exclusivamente por inspecionar e listar dinamicamente os componentes físicos de áudio detectados no Raspberry Pi (microfones ALSA `arecord` e saídas ALSA `aplay`).
+3. **`Audio Test Characteristic` (`0000D1D4-0000-1000-8000-00805F9B34FB`):**
+   - **Propriedades:** `WRITE`, `NOTIFY`.
+   - **Responsabilidade:** Recebe comandos para execução de teste de saída de áudio física, acionando a reprodução do arquivo de áudio de alerta (`src/assets/alert.mp3`) no dispositivo de saída atualmente selecionado ou especificado no comando. Notifica o status (`playing`, `completed`, `error`).
+
+### Padrão P2 3.5mm como Default de Saída de Áudio:
+- Caso o usuário não tenha selecionado explicitamente nenhuma saída de áudio no setup inicial (ou o banco de dados SQLite retorne vazio/nulo para `audio_output_device`), o sistema adota automaticamente como padrão a **saída física analógica P2 (Jack 3.5mm onboard do Raspberry Pi)**, tipicamente identificada como `hw:0,0` (ou o dispositivo ALSA correspondente ao fone/headphone analógico onboard).
+- Na leitura de configurações (`0000D1D2`), caso não haja valor persistido em `settings`, o campo `audio.selectedOutput` deve resolver para a saída analógica P2 detectada (ou `"hw:0,0"` como fallback determinístico).
 
 ### Sincronização de Catálogos (Idiomas e Vozes):
 - **Fonte de Verdade Única:** O módulo Python `src/config/supported_options.py` do `didi_agent_py` é a **fonte primária de especificação** do catálogo suportado para cada versão (`1.0`).
@@ -104,14 +111,32 @@ Para garantir compatibilidade universal, evitar fragmentação e garantir que ca
   7. O app mobile exibe confirmação ao usuário.
 - **Fluxos Alternativos / Exceções:**
   - **Payload Inválido ou Parâmetros Incompatíveis:** O Didi aborta a gravação, notifica `{"status":"error","message":"..."}` e retorna status de erro no handshake GATT.
-     - Atualiza os dispositivos padrão de áudio no ALSA/runtime.
-     - Atualiza as credenciais do cliente Gemini e a voz do motor TTS.
-  6. O Didi emite notificação BLE com o payload JSON estruturado de status:
-     - Sucesso: `{"status":"success"}`
-     - Erro de validação ou de sistema: `{"status":"error","message":"<descrição do erro>"}`
-  7. O app mobile exibe confirmação ao usuário.
+
+### UC03: Teste de Saída de Áudio via BLE (Reprodução de Áudio de Alerta)
+- **Ator Principal:** Usuário (via App Mobile).
+- **Pré-condições:**
+  - Dispositivo Didi conectado via BLE ao aplicativo móvel.
+  - Arquivo de áudio presente em `src/assets/alert.mp3`.
+  - Dispositivo de saída de áudio alvo disponível no sistema (ou a saída padrão P2 `hw:0,0`).
+- **Fluxo Principal:**
+  1. O usuário clica no botão "Testar Saída de Áudio" na interface do aplicativo mobile.
+  2. O app mobile envia um comando JSON de escrita via GATT Write Request para a característica **Audio Test Characteristic** (`0000D1D4-0000-1000-8000-00805F9B34FB`):
+     ```json
+     {
+       "action": "play_test_sound",
+       "outputDevice": "hw:0,0"
+     }
+     ```
+     *(Nota: Se `outputDevice` for omitido ou nulo, o agente utiliza a saída configurada ativa; caso nenhuma esteja configurada, adota a saída P2 padrão `hw:0,0`).*
+  3. O módulo de áudio do Didi (`src/audio/`) decodifica e reproduz de forma assíncrona o arquivo `src/assets/alert.mp3` direcionado ao dispositivo de áudio especificado (usando utilitários ALSA como `mpg123 -a <device>`, `ffplay`, `paplay` ou player ALSA nativo sem bloquear o loop assíncrono).
+  4. O Didi emite notificação BLE na característica `0000D1D4-...` informando o status da execução:
+     - Início da reprodução: `{"status": "playing", "outputDevice": "hw:0,0"}`
+     - Conclusão com sucesso: `{"status": "completed", "outputDevice": "hw:0,0"}`
+  5. O app mobile recebe as notificações e exibe feedback visual para o usuário (ex: animação de som tocando e retorno ao estado normal após conclusão).
 - **Fluxos Alternativos / Exceções:**
-  - **Payload Inválido ou Parâmetros Incompatíveis:** O Didi aborta a gravação, notifica `{"status":"error","message":"..."}` e retorna status de erro no handshake GATT.
+  - **Dispositivo de Saída Ocupado ou Inexistente:** Caso o comando falhe ao abrir a interface ALSA selecionada, o Didi emite notificação: `{"status": "error", "message": "Falha ao inicializar dispositivo de áudio hw:..."}` e o app exibe snackbar de erro.
+  - **Arquivo `alert.mp3` Não Encontrado:** O Didi notifica erro imediato: `{"status": "error", "message": "Arquivo de áudio alert.mp3 não encontrado"}`.
+  - **Cancelamento / Interrupção:** Caso chegue uma nova requisição com `action: "stop_test_sound"`, qualquer reprodução corrente é interrompida imediatamente.
 
 ---
 
@@ -159,6 +184,11 @@ A comunicação Bluetooth Low Energy deve ser implementada em `src/bluetooth/` u
 - **UUID:** `0000D1D3-0000-1000-8000-00805F9B34FB`
 - **Propriedades:** `READ`
 - **Finalidade:** Leitura dinâmica dos dispositivos físicos de hardware detectados no Raspberry Pi (microfones e saídas de som ALSA).
+
+#### Característica 3: Audio Test Characteristic
+- **UUID:** `0000D1D4-0000-1000-8000-00805F9B34FB`
+- **Propriedades:** `WRITE`, `NOTIFY`
+- **Finalidade:** Recepção de comandos de teste de áudio (tocar arquivo `src/assets/alert.mp3`) na saída especificada ou default (P2 `hw:0,0`), notificando estados de execução (`playing`, `completed`, `error`).
 
 > **Nota sobre o Nome de Anúncio (*Advertising Name*):** Ao iniciar o GATT Server ou após atualização do valor `device_name`, o anúncio BLE deve utilizar o valor configurado (limitado pelo MTU/payload do pacote de advertising, recomendando-se até 20-26 caracteres legíveis).
 
@@ -270,7 +300,50 @@ O bloco de áudio no POST utiliza exatamente a mesma convenção do GET:
 
 > **Atenção:** Caso o app mobile envie campos opcionais ou vazios (`wifi.password: ""` ou omitido, `gemini.apiKey: ""` ou omitido, `deviceName: ""` ou omitido), o sistema **mantém e preserva** os valores já existentes no banco de dados, evitando a perda de configurações já existentes.
 
-> **Atenção:** Caso o app mobile envie campos opcionais ou vazios (`wifi.password: ""` ou omitido, `gemini.apiKey: ""` ou omitido, `deviceName: ""` ou omitido), o sistema **mantém e preserva** os valores já existentes no banco de dados, evitando a perda de configurações já existentes.
+---
+
+### 5.3. Método de Teste de Áudio (WRITE & NOTIFY na Característica `0000D1D4-...`)
+
+O app mobile envia comando de escrita na característica `0000D1D4-0000-1000-8000-00805F9B34FB` para reprodução do áudio de teste de saída:
+
+#### Comando de Reprodução:
+```json
+{
+  "action": "play_test_sound",
+  "outputDevice": "hw:0,0"
+}
+```
+*Se `outputDevice` for omitido, vazio ou nulo, o agente utiliza a saída configurada em `settings`; caso nenhuma esteja configurada, adota o default P2 (`hw:0,0`).*
+
+#### Notificações Emitidas pelo Agente:
+1. **Início da Reprodução:**
+   ```json
+   {
+     "status": "playing",
+     "outputDevice": "hw:0,0"
+   }
+   ```
+2. **Conclusão com Sucesso:**
+   ```json
+   {
+     "status": "completed",
+     "outputDevice": "hw:0,0"
+   }
+   ```
+3. **Falha / Erro:**
+   ```json
+   {
+     "status": "error",
+     "message": "Falha ao inicializar dispositivo de áudio hw:0,0"
+   }
+   ```
+
+#### Comando de Interrupção (Opcional):
+```json
+{
+  "action": "stop_test_sound"
+}
+```
 
 ---
 
@@ -279,4 +352,5 @@ O bloco de áudio no POST utiliza exatamente a mesma convenção do GET:
 Para manter o baixo consumo de memória (1 GB RAM):
 - **Nome Bluetooth / Advertising:** Quando `device_name` for atualizado, o módulo `src/bluetooth/` atualiza o nome local no adapter BlueZ via D-Bus ou reiniciando o anúncio BLE com o novo nome.
 - **Detecção de Áudio:** Executar parsing da saída dos utilitários nativos do ALSA (`arecord -l` para microfones e `aplay -l` para saídas) via `subprocess.run` ou `asyncio.create_subprocess_exec`, convertendo para a estrutura de dados Python / JSON.
+- **Reprodução de Alerta (`alert.mp3`):** Para o teste de áudio (`UC03`), reproduzir de modo assíncrono o arquivo `src/assets/alert.mp3` via utilitário de áudio de baixo consumo (`mpg123 -a <device>`, `ffplay -nodisp -autoexit`, ou decodificador ALSA) direcionado ao dispositivo de áudio selecionado (ou `hw:0,0` / default P2).
 - **Configuração de Rede:** Aplicar credenciais de Wi-Fi via utilitário de terminal (`nmcli dev wifi connect <SSID> password <PASSWORD>` ou atualizando o `wpa_supplicant.conf` via `wpa_cli`), validando o sucesso da conexão antes de confirmar ao usuário.

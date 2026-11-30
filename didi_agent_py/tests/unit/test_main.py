@@ -11,6 +11,7 @@ class FakeBleServer:
     def __init__(self, *a, **k):
         self.started = False
         self.notified = []
+        self.audio_notifier = None
 
     async def start(self):
         self.started = True
@@ -50,7 +51,7 @@ async def test_main_runs(monkeypatch, tmp_path):
 async def test_main_ble_failure(monkeypatch, tmp_path):
     class FailingBleServer:
         def __init__(self, *a, **k):
-            pass
+            self.audio_notifier = None
 
         async def start(self):
             raise RuntimeError("ble boom")

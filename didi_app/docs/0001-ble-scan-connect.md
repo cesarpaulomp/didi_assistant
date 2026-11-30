@@ -1,8 +1,8 @@
 # Especificação Técnica: Entrada do App, Descoberta e Conexão Bluetooth LE (BLE)
 
 - **ID do Documento:** `0001-ble-scan-connect`
-- **Versão:** `1.0.3`
-- **Data da Versão:** 2026-11-29
+- **Versão:** `1.0.4`
+- **Data da Versão:** 2026-11-30
 - **Status:** Especificação de Implementação
 - **Componentes Relacionados:** `didi_app/app/src/main/java/com/unip/didi/app/MainActivity.kt`, `didi_app/app/src/main/java/com/unip/didi/app/ui/navigation/`, `didi_app/app/src/main/java/com/unip/didi/app/ui/screens/scan/`, `didi_app/app/src/main/java/com/unip/didi/app/ble/`
 
@@ -79,9 +79,10 @@ Como o usuário pode possuir mais de um dispositivo em sua residência (ex: *"Di
   4. O app estabelece conexão GATT com `BluetoothDevice.connectGatt(..., autoConnect = false)`.
   5. Após conectar com sucesso, solicita a descoberta de serviços (`discoverServices()`).
   6. O app negocia MTU estendido (`requestMtu(512)`) para permitir tráfego de payloads JSON completos sem truncamento.
-  7. O app valida a presença do serviço `0000D1D1-0000-1000-8000-00805F9B34FB` e de ambas as características obrigatórias:
+  7. O app valida a presença do serviço `0000D1D1-0000-1000-8000-00805F9B34FB` e das características obrigatórias:
      - Settings Characteristic: `0000D1D2-0000-1000-8000-00805F9B34FB` (leitura/escrita de configurações).
      - Hardware Devices Characteristic: `0000D1D3-0000-1000-8000-00805F9B34FB` (leitura de dispositivos físicos ALSA).
+     - Audio Test Characteristic: `0000D1D4-0000-1000-8000-00805F9B34FB` (escrita de comando de teste de áudio + notificação de status).
   8. O app navega da tela Home (`ScanDeviceScreen`) para a tela de configurações (`DeviceSettingsScreen`).
 - **Fluxos Alternativos / Tratamento de Erros:**
   - **Falha na Conexão / Timeout:** Após 10 segundos sem handshake GATT, a conexão é cancelada, o socket liberado e o usuário notificado com opção "Tentar Novamente".
@@ -162,6 +163,7 @@ data class DiscoveredDevice(
   - Service UUID do Didi: `0000D1D1-0000-1000-8000-00805F9B34FB`
   - Característica de Configurações (Settings): `0000D1D2-0000-1000-8000-00805F9B34FB`
   - Característica de Dispositivos (Hardware Devices): `0000D1D3-0000-1000-8000-00805F9B34FB`
+  - Característica de Teste de Áudio (Audio Test): `0000D1D4-0000-1000-8000-00805F9B34FB`
 - **Exchange MTU:**
   - O app deve invocar `gatt.requestMtu(512)` no callback `onConnectionStateChange` logo após o estado mudar para `BluetoothProfile.STATE_CONNECTED`.
   - Só deve chamar `discoverServices()` após confirmação no callback `onMtuChanged` ou timeout seguro.

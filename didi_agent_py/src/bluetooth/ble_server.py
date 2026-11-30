@@ -9,6 +9,7 @@ from typing import Any
 from src.bluetooth.ble_constants import (
     DEFAULT_DEVICE_NAME,
     DIDI_SERVICE_UUID,
+    AUDIO_TEST_CHARACTERISTIC_UUID,
     HARDWARE_CHARACTERISTIC_UUID,
     SETTINGS_CHARACTERISTIC_UUID,
 )
@@ -51,6 +52,14 @@ def _slice_from_offset(data: bytes, options: Any) -> bytes:
     return data[offset:]
 
 
+class _CallbackNotifier:
+    def __init__(self, callback: Callable[[str], None]) -> None:
+        self._callback = callback
+
+    def notify(self, data: str) -> None:
+        self._callback(data)
+
+
 class BleServer:
     def __init__(
         self,
@@ -73,6 +82,9 @@ class BleServer:
         self._advert_path: str | None = None
         self._advert_manager: Any = None
         self._characteristic: Any = None
+        self._audio_characteristic: Any = None
+        self._audio_tasks: set[asyncio.Future[Any]] = set()
+        self.audio_notifier = _CallbackNotifier(self.notify_audio)
 
     @property
     def name(self) -> str:
@@ -120,6 +132,13 @@ class BleServer:
         Service.__init__(service, DIDI_SERVICE_UUID, True)
         service.add_characteristic(char)
         service.add_characteristic(hardware_char)
+        audio_char = characteristic(
+            AUDIO_TEST_CHARACTERISTIC_UUID,
+            CharacteristicFlags.WRITE | CharacteristicFlags.NOTIFY,
+        )(None, self._handle_audio_test_write)
+        service.add_characteristic(audio_char)
+        audio_char._set_service(service)
+        self._audio_characteristic = audio_char
         char._set_service(service)
         hardware_char._set_service(service)
 
@@ -193,6 +212,20 @@ class BleServer:
             _run_coro(self._controller.handle_write(text))
         except Exception as exc:  # noqa: BLE001
             print(f"BLE write failed: {exc}")
+
+    def _handle_audio_test_write(self, svc: Any = None, data: Any = None, options: Any = None) -> None:
+        payload = data if data is not None else svc
+        text = bytes(payload).decode(errors="replace") if payload is not None else ""
+        if self._loop is None:
+            return
+        future = asyncio.run_coroutine_threadsafe(self._controller.handle_audio_test(text), self._loop)
+        self._audio_tasks.add(future)
+        future.add_done_callback(self._audio_tasks.discard)
+
+    def notify_audio(self, data: str) -> None:
+        if self._audio_characteristic is None or self._loop is None:
+            return
+        self._loop.call_soon_threadsafe(self._audio_characteristic.changed, data.encode())
 
     def notify(self, data: str) -> None:
         if self._update_callback is None:

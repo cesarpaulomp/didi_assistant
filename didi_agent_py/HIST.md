@@ -9,5 +9,9 @@ Tabela de rastreabilidade e controle de versão das implementações executadas 
 | `docs/0001-settings.md` (`UC01`) | `1.0.4` | `2026-11-29` | Update/Refatoracao | GET particionado: D2D2 (estado, version, audio.selectedInput/Output) e D2D3 (hardware, teto de 480 bytes UTF-8, truncated) |
 | `docs/0001-settings.md` (`UC02`) | `1.0.4` | `2026-11-29` | Update/Refatoracao | POST com bloco unificado `audio.selectedInput`/`audio.selectedOutput`; chaves legadas `audioInput`/`audioOutput` nao sao mais aceitas |
 | `docs/0001-settings.md` (`UC02`) | `1.0.4` | `2026-11-30` | Complemento | Aplicacao ALSA: dispositivos padrao gravados em `~/.asoundrc` (escrita atomica, IDs validados, lado nao escolhido vai para `default`) |
+| `docs/0001-settings.md` (`UC03`) | `1.0.5` | `2026-11-30` | Nova Implementacao | `Audio Test Characteristic` (D2D4, WRITE+NOTIFY): `play_test_sound`, `stop_test_sound`, saida padrao (P2 `hw:0,0` ou selecionada); reproducao assincrona de `src/assets/alert.mp3`; notifica `playing`, `completed`, `error`; `mpg123` no full-setup |
 | `docs/0000-setup.md` (`UC01`) | `1.0.0` | `2026-11-28` | Nova Implementação | Setup rápido do ambiente Python (`setup.sh`) |
 | `docs/0000-setup.md` (`UC02`) | `1.0.0` | `2026-11-28` | Nova Implementação | Setup completo de sistema (`full-setup.sh`) |
+| `docs/0001-settings.md` (`UC01`) | `1.0.5` | `2026-11-30` | Update/Refatoração | Default de saída P2 (`hw:0,0`): se `audio_output_device` não persistido, resolve para saída analógica onboard |
+| `docs/0001-settings.md` (`UC02`) | `1.0.5` | `2026-11-30` | Update/Refatoração | Nova Característica GATT `0000D1D4` (Audio Test): aceita `play_test_sound`/`stop_test_sound` e notifica `playing`/`completed`/`error` |
+| `docs/0001-settings.md` (`UC03`) | `1.0.5` | `2026-11-30` | Nova Especificação | Teste de saída de áudio via BLE: reprodução de `src/assets/alert.mp3` via `0000D1D4`, fallback P2 default |

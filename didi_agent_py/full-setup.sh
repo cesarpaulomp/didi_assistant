@@ -35,6 +35,7 @@ $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y \
     git \
     libasound2-dev \
     alsa-utils \
+    mpg123 \
     bluez \
     bluez-tools \
     network-manager \

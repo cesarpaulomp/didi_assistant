@@ -7,31 +7,52 @@ import org.junit.Test
 class GattValidatorTest {
     private val serviceUuid = BleUuids.SERVICE_UUID
     private val settingsUuid = BleUuids.SETTINGS_CHARACTERISTIC_UUID
+    private val audioUuid = BleUuids.AUDIO_TEST_CHARACTERISTIC_UUID
+    private val hardwareUuid = BleUuids.HARDWARE_CHARACTERISTIC_UUID
+
+    private fun characteristics(vararg uuids: String): Map<String, Set<String>> =
+        mapOf(serviceUuid to uuids.toSet())
 
     @Test
-    fun validAcceptsServiceWithSettingsCharacteristic() {
-        val result = GattValidator.validate(mapOf(serviceUuid to setOf(settingsUuid)))
-        assertNull(result)
+    fun validAcceptsServiceWithSettingsAndAudioCharacteristics() {
+        assertNull(GattValidator.validate(characteristics(settingsUuid, audioUuid)))
+    }
+
+    @Test
+    fun hardwareCharacteristicIsNotRequired() {
+        assertNull(GattValidator.validate(characteristics(settingsUuid, audioUuid)))
     }
 
     @Test
     fun validateIgnoresUuidCase() {
         val result = GattValidator.validate(
-            mapOf(serviceUuid.lowercase() to setOf(settingsUuid.lowercase()))
+            mapOf(serviceUuid.lowercase() to setOf(settingsUuid.lowercase(), audioUuid.lowercase()))
         )
         assertNull(result)
     }
 
     @Test
     fun validateRejectsMissingService() {
-        val result = GattValidator.validate(mapOf("0000180a-0000-1000-8000-00805f9b34fb" to setOf(settingsUuid)))
+        val result = GattValidator.validate(
+            mapOf("0000180a-0000-1000-8000-00805f9b34fb" to setOf(settingsUuid, audioUuid))
+        )
         assertEquals("Servico do assistente Didi nao encontrado", result)
     }
 
     @Test
-    fun validateRejectsMissingCharacteristic() {
-        val result = GattValidator.validate(mapOf(serviceUuid to setOf("0000d1d3-0000-1000-8000-00805f9b34fb")))
-        assertEquals("Caracteristica de configuracao nao encontrada", result)
+    fun validateRejectsMissingSettingsCharacteristic() {
+        assertEquals(
+            "Caracteristica de configuracao nao encontrada",
+            GattValidator.validate(characteristics(audioUuid, hardwareUuid))
+        )
+    }
+
+    @Test
+    fun validateRejectsMissingAudioTestCharacteristic() {
+        assertEquals(
+            "Caracteristica de teste de audio nao encontrada",
+            GattValidator.validate(characteristics(settingsUuid))
+        )
     }
 
     @Test
@@ -57,5 +78,7 @@ class GattValidatorTest {
         assertEquals(512, GattValidator.MTU)
         assertEquals(10_000L, GattValidator.CONNECT_TIMEOUT_MS)
         assertEquals(10_000L, GattValidator.READ_TIMEOUT_MS)
+        assertEquals(5_000L, GattValidator.AUDIO_TIMEOUT_MS)
+        assertEquals("0000D1D4-0000-1000-8000-00805F9B34FB", audioUuid)
     }
 }

@@ -27,6 +27,7 @@ async def main() -> None:
     controller = BleSettingsController(settings_service, None)
     ble_server = BleServer(controller, DEFAULT_DEVICE_NAME)
     controller._notifier = ble_server
+    controller._audio_notifier = ble_server.audio_notifier
     settings_service._device_name_service = ble_server.set_device_name  # type: ignore[attr-defined]
 
     try:

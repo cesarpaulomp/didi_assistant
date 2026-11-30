@@ -158,7 +158,7 @@ async def test_default_start_path(monkeypatch):
     assert server._adapter is not None
     assert server._adapter.props.get("Alias") == "Didi Assistant"
     assert server._adapter.props.get("powered") is True
-    assert len(server._service._characteristics) == 2
+    assert len(server._service._characteristics) == 3
     assert server._advert_path == "/com/didi/assistant/advert0"
     assert server._bus.exported[0] == server._advert_path
     assert server._adapter.manager.registered == server._advert_path

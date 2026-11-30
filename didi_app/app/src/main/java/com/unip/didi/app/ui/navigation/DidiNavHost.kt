@@ -36,6 +36,8 @@ import com.unip.didi.app.ui.screens.permission.PermissionGateScreen
 import com.unip.didi.app.ui.screens.scan.ScanDeviceScreen
 import com.unip.didi.app.ui.screens.scan.ScanUiState
 import com.unip.didi.app.ui.screens.scan.ScanViewModel
+import com.unip.didi.app.ui.screens.settings.AudioTestState
+import com.unip.didi.app.ui.screens.settings.AudioTestReducer
 import com.unip.didi.app.ui.screens.settings.DeviceSettingsScreen
 import com.unip.didi.app.ui.screens.settings.DeviceSettingsState
 import com.unip.didi.app.ui.screens.settings.DeviceSettingsViewModel
@@ -59,6 +61,7 @@ fun DidiApp() {
     var connectedAddress by remember { mutableStateOf<String?>(null) }
     var saveInFlight by remember { mutableStateOf<DeviceSettingsState?>(null) }
     var pendingSave by remember { mutableStateOf<PendingSave?>(null) }
+    var audioTestState by remember { mutableStateOf<AudioTestState>(AudioTestState.Idle) }
     val connector = remember(context) {
         GattConnector(context, onWriteInterrupted = {
             settingsViewModel.onSaveInterrupted()
@@ -243,11 +246,21 @@ fun DidiApp() {
             onBack = {
                 connector.close()
                 viewModel.reset()
+                audioTestState = AudioTestState.Idle
                 current = "scan"
             },
             onReload = loadSettings,
             onScanWifi = onScanWifi,
-            onSave = saveSettings
+            onSave = saveSettings,
+            audioTestState = audioTestState,
+            onTestAudio = {
+                audioTestState = AudioTestReducer.start()
+                connector.playTestSound(
+                    outputDevice = AudioTestReducer.outputDeviceOrDefault(settingsState.selectedAudioOutput),
+                    onEvent = { event -> audioTestState = AudioTestReducer.onEvent(audioTestState, event) },
+                    onAbort = { message -> audioTestState = AudioTestReducer.abort(message) }
+                )
+            }
         )
     }
 }

@@ -1,8 +1,8 @@
 # Especificação Técnica: Telas de Configuração e Parametrização do Assistente
 
 - **ID do Documento:** `0002-device-configuration`
-- **Versão:** `1.0.5`
-- **Data da Versão:** 2026-11-29
+- **Versão:** `1.0.6`
+- **Data da Versão:** 2026-11-30
 - **Status:** Especificação de Implementação
 - **Componentes Relacionados:** `didi_app/app/src/main/java/com/unip/didi/app/ui/navigation/`, `didi_app/app/src/main/java/com/unip/didi/app/ui/screens/settings/`, `didi_app/app/src/main/java/com/unip/didi/app/wifi/`, `didi_app/app/src/main/java/com/unip/didi/app/ble/`
 
@@ -17,14 +17,16 @@ A barra superior da tela inclui navegação de retorno (*Back Arrow* ou botão "
 Devido às restrições estritas de MTU da camada Bluetooth Low Energy (BLE) no protocolo ATT (onde o tamanho de atributo máximo é de 512 bytes), o serviço GATT é arquitetado em **características particionadas**:
 1. **Settings Characteristic (`0000D1D2-0000-1000-8000-00805F9B34FB`):** Retorna os valores e seleções ativas do usuário e versão do agente (`version: "1.0"`).
 2. **Hardware Devices Characteristic (`0000D1D3-0000-1000-8000-00805F9B34FB`):** Retorna exclusivamente a lista de componentes físicos detectados no Raspberry Pi (microfones e saídas de áudio ALSA) com garantia de teto em bytes UTF-8 (máximo 480 bytes).
-3. **Catálogos Estáticos Embarcados no App:** Listas de opções não relacionadas a hardware (como idiomas disponíveis e catálogo de vozes TTS) **não são transmitidas via BLE**. O aplicativo móvel determina e provê essas opções localmente baseado na versão do agente (`version`).
+3. **Audio Test Characteristic (`0000D1D4-0000-1000-8000-00805F9B34FB`):** Aceita comandos de escrita para reprodução do áudio de alerta (`src/assets/alert.mp3`) em uma saída específica ou no default P2 (`hw:0,0`), notificando o status via `NOTIFY`.
+4. **Catálogos Estáticos Embarcados no App:** Listas de opções não relacionadas a hardware (como idiomas disponíveis e catálogo de vozes TTS) **não são transmitidas via BLE**. O aplicativo móvel determina e provê essas opções localmente baseado na versão do agente (`version`).
 
 As configurações contemplam:
 1. **Identificação do Dispositivo:** Personalização do nome da rede Bluetooth/Dispositivo (ex: *"Didi Sala"*, *"Didi Quarto"*).
 2. **Conexão Wi-Fi Local:** Escaneamento de redes ao redor pelo próprio smartphone Android e inserção de senha.
 3. **Credenciais de Inteligência:** Configuração segura da chave de API do Google Gemini.
 4. **Voz e Idioma:** Seleção de idioma operacional e voz de síntese TTS (resolvidas localmente pelo app a partir da versão do agente).
-5. **Hardware de Áudio:** Seleção do microfone (captura ALSA) e da saída de áudio (P2 3.5mm, HDMI ou USB) a partir das opções dinâmicas enviadas pelo hardware na característica dedicada.
+5. **Hardware de Áudio:** Seleção do microfone (captura ALSA) e da saída de áudio (P2 3.5mm, HDMI ou USB) a partir das opções dinâmicas enviadas pelo hardware na característica dedicada. Se nenhuma saída estiver selecionada/configurada, o sistema adota **P2 (`hw:0,0`) como padrão determinístico**.
+6. **Teste de Saída de Áudio:** Botão dedicado para acionar a reprodução do áudio de alerta diretamente na saída selecionada (ou no default P2), permitindo validar imediatamente a troca de saída antes de salvar.
 
 ---
 
@@ -45,7 +47,7 @@ As configurações contemplam:
      - `gemini`: Booleano `isConfigured`.
      - `language`: Objeto com o idioma selecionado (`selected`).
      - `tts`: Objeto com a voz selecionada (`selectedVoice`).
-     - `audio`: Objeto com as escolhas ativas (`selectedInput`, `selectedOutput`).
+     - `audio`: Objeto com as escolhas ativas (`selectedInput`, `selectedOutput`). **Se `selectedOutput` for nulo ou ausente, o app apresenta e opera com o default P2 (`hw:0,0`) como saída padrão.**
      *(Estimativa baseada em simulação com dados extensos: ~306 bytes, limite estrito do protocolo ATT: 511 bytes)*.
   3. O Didi responde na `0000D1D3-...` com:
      - `audioInputs`: Lista de microfones detectados no hardware ALSA (`id` e `name`).
@@ -113,6 +115,32 @@ As configurações contemplam:
   - **Erro retornado pelo Didi:** O Didi notifica `{"status":"error","message":"..."}` (ex: falha ao conectar no Wi-Fi). O app exibe a mensagem de erro específica permitindo correção imediata.
   - **Desconexão durante a escrita:** O app informa a perda de sinal e oferece reenvio automático assim que reconectar.
 
+### UC05: Teste de Saída de Áudio (Botão "Testar Áudio" na Tela de Configuração)
+- **Ator Principal:** Usuário final (App Mobile).
+- **Pré-condições:**
+  - Conexão BLE ativa com o assistente Didi.
+  - Característica `0000D1D4-0000-1000-8000-00805F9B34FB` (Audio Test Characteristic) disponível no GATT Server do Didi.
+  - O usuário está na `DeviceSettingsScreen` com o Card de Hardware de Áudio visível.
+- **Fluxo Principal:**
+  1. No **Card 5 (Hardware de Áudio)**, após o Dropdown de saída de áudio, o app exibe o botão **"🔊 Testar Saída de Áudio"**.
+  2. O usuário seleciona uma saída de áudio no Dropdown e clica no botão de teste.
+  3. O app subscreve notificações da característica `0000D1D4-...` via `setCharacteristicNotification`.
+  4. O app envia um GATT Write Request para a característica `0000D1D4-0000-1000-8000-00805F9B34FB` com o payload:
+     ```json
+     {
+       "action": "play_test_sound",
+       "outputDevice": "hw:0,0"
+     }
+     ```
+     *(`outputDevice` é preenchido com a saída selecionada atualmente no Dropdown, ou `"hw:0,0"` se nenhuma estiver selecionada).*
+  5. O app entra em estado de aguardo (`isTestingAudio = true`), exibindo indicador de progresso no botão ("Tocando…").
+  6. Ao receber notificação `{"status": "playing", ...}`, o app exibe feedback visual de áudio em andamento (ícone animado / botão desabilitado).
+  7. Ao receber notificação `{"status": "completed", ...}`, o app retorna o botão ao estado normal e exibe Snackbar: *"✓ Áudio tocado com sucesso em [nome do dispositivo]"*.
+- **Fluxos Alternativos / Exceções:**
+  - **Erro do Agente (`status: "error"`):** O app exibe Snackbar de erro com a mensagem retornada: *"⚠ Erro ao tocar áudio: [mensagem]"* e reabilita o botão.
+  - **Timeout (sem notificação em ~5s):** O app cancela o estado de aguardo e exibe Snackbar: *"Sem resposta do dispositivo. Verifique a conexão BLE."*
+  - **Desconexão BLE durante o teste:** O app aborta o estado de aguardo e exibe estado de reconexão padrão.
+
 ---
 
 ## 3. Componentes de UI e Fluxo de Telas (Jetpack Compose)
@@ -138,7 +166,11 @@ A tela principal `DeviceSettingsScreen` é organizada em seções com cartões M
 
 5. **Card 5: Hardware de Áudio (ALSA)**
    - Dropdown Menu com microfones detectados (`audioInput`).
-   - Dropdown Menu com saídas de áudio detectadas (`audioOutput`).
+   - Dropdown Menu com saídas de áudio detectadas (`audioOutput`). Se nenhuma estiver selecionada/persistida, pré-seleciona e exibe `hw:0,0` (P2 — Saída Analógica) como default.
+   - Botão **"🔊 Testar Saída de Áudio"** logo abaixo do Dropdown de saída:
+     - Estado **normal:** Botão outlined habilitado com ícone de alto-falante.
+     - Estado **em teste** (`isTestingAudio = true`): Botão desabilitado com `CircularProgressIndicator` e label "Tocando…".
+     - Após conclusão: retorna ao estado normal; Snackbar de confirmação ou erro.
 
 6. **Barra de Ação Inferior (BottomBar):**
    - Botão elevado "Salvar Configurações", com indicador de carregamento (*CircularProgressIndicator*) durante a escrita.
@@ -162,18 +194,26 @@ data class DeviceSettingsState(
     val availableVoices: List<VoiceOptionDto> = emptyList(),
     val selectedAudioInput: String? = null,
     val availableAudioInputs: List<AudioDeviceDto> = emptyList(),
-    val selectedAudioOutput: String? = null,
+    val selectedAudioOutput: String? = null,          // null → resolvido como "hw:0,0" (P2 default)
     val availableAudioOutputs: List<AudioDeviceDto> = emptyList(),
+    val isTestingAudio: Boolean = false,              // true enquanto aguarda resposta do UC05
+    val audioTestResult: AudioTestResult? = null,     // resultado mais recente do teste de áudio
     val errorMessage: String? = null,
     val saveSuccess: Boolean = false
 )
+
+/** Resultado do último teste de saída de áudio (UC05). */
+sealed class AudioTestResult {
+    data class Success(val outputDevice: String) : AudioTestResult()
+    data class Failure(val message: String) : AudioTestResult()
+}
 ```
 
 ---
 
 ## 4. Integração BLE e Contratos com didi_agent
 
-O serviço GATT do Didi opera sob o Service UUID `0000D1D1-0000-1000-8000-00805F9B34FB` e divide a leitura de dados em duas características distintas com leituras estritamente sequenciais no cliente BLE:
+O serviço GATT do Didi opera sob o Service UUID `0000D1D1-0000-1000-8000-00805F9B34FB` e divide a leitura de dados em características dedicadas com leituras estritamente sequenciais no cliente BLE:
 
 ### 4.1. Característica 1: Settings Characteristic (`0000D1D2-0000-1000-8000-00805F9B34FB`)
 
@@ -206,6 +246,8 @@ O serviço GATT do Didi opera sob o Service UUID `0000D1D1-0000-1000-8000-00805F
 }
 ```
 
+> **Regra P2 Default:** Se `audio.selectedOutput` retornar `null` ou ausente, o app opera com `"hw:0,0"` (saída analógica P2 3.5mm onboard) como padrão determinístico, apresentando-o pré-selecionado no Dropdown de saída de áudio.
+
 ### 4.2. Característica 2: Hardware Devices Characteristic (`0000D1D3-0000-1000-8000-00805F9B34FB`)
 
 - **Propriedades:** `READ`
@@ -227,7 +269,35 @@ O serviço GATT do Didi opera sob o Service UUID `0000D1D1-0000-1000-8000-00805F
 }
 ```
 
-### 4.3. Mapeamento de Catálogo no App por Versão do Agente (`AgentCatalogProvider`)
+### 4.3. Característica 3: Audio Test Characteristic (`0000D1D4-0000-1000-8000-00805F9B34FB`)
+
+- **Propriedades:** `WRITE`, `NOTIFY`
+- **Finalidade:** Disparar a reprodução do arquivo de alerta `src/assets/alert.mp3` em uma saída de áudio específica para validação antes de salvar a configuração.
+
+#### Payload Enviado (WRITE — Disparar Teste):
+```json
+{
+  "action": "play_test_sound",
+  "outputDevice": "hw:0,0"
+}
+```
+*Se `outputDevice` for omitido ou nulo, o agente usa a saída configurada ativa ou `hw:0,0` como fallback.*
+
+#### Notificações Recebidas (NOTIFY):
+| `status`    | Significado                                               |
+|:------------|:----------------------------------------------------------|
+| `playing`   | Reprodução iniciada — app exibe feedback visual           |
+| `completed` | Reprodução concluída — app mostra Snackbar de sucesso     |
+| `error`     | Falha — `message` contém a descrição do erro             |
+
+#### Payload Enviado (WRITE — Interromper Teste, opcional):
+```json
+{
+  "action": "stop_test_sound"
+}
+```
+
+### 4.4. Mapeamento de Catálogo no App por Versão do Agente (`AgentCatalogProvider`)
 
 Com base no campo `version` retornado pelo assistente (`"1.0"`), o app móvel carrega as opções não relacionadas a hardware disponíveis:
 - A fonte de verdade das opções suportadas na versão `1.0` é o arquivo `didi_agent_py/src/config/supported_options.py`. O app Android mantém um espelho sincronizado desse catálogo.
@@ -244,7 +314,7 @@ Com base no campo `version` retornado pelo assistente (`"1.0"`), o app móvel ca
 
 > **Regra de Incompatibilidade de Versão:** A comparação de versão é semântica/numérica (`major.minor`). Se o assistente retornar uma versão incompatível (ex: `major > 1`), o aplicativo exibe mensagem de incompatibilidade e **bloqueia o salvamento**, protegendo as configurações do assistente.
 
-### 4.4. Payload Enviado (Escrita Atômica - POST na Característica `0000D1D2-...`)
+### 4.5. Payload Enviado (Escrita Atômica - POST na Característica `0000D1D2-...`)
 
 O formato do bloco de áudio no POST é 100% simétrico e idêntico ao GET:
 ```json

@@ -30,6 +30,11 @@ class GattConnector(
     private var saveResponse: ((String) -> Unit)? = null
     private var saveFailure: ((String) -> Unit)? = null
     private var saveTimeout: Runnable? = null
+    private var audioEvent: ((AudioTestEvent) -> Unit)? = null
+    private var audioAbort: ((String) -> Unit)? = null
+    private var audioTimeout: Runnable? = null
+    private var audioCommand: ByteArray? = null
+    private var audioNotifyEnabled = false
 
     @SuppressLint("MissingPermission")
     fun connect(address: String, onReady: () -> Unit, onFailure: (String) -> Unit) {
@@ -110,6 +115,8 @@ class GattConnector(
         cancelTimeout()
         cancelReadTimeout()
         cancelSaveTimeout()
+        finishAudio()
+        audioNotifyEnabled = false
         onReady = null
         onFailure = null
         readResult = null
@@ -184,6 +191,89 @@ class GattConnector(
         failure?.invoke(message)
     }
 
+    @SuppressLint("MissingPermission")
+    fun playTestSound(
+        outputDevice: String,
+        onEvent: (AudioTestEvent) -> Unit,
+        onAbort: (String) -> Unit
+    ) {
+        val currentGatt = gatt
+        val characteristic = characteristicFor(BleUuids.AUDIO_TEST_CHARACTERISTIC_UUID)
+        if (currentGatt == null || characteristic == null) {
+            onAbort("Conexao BLE indisponivel")
+            return
+        }
+
+        audioEvent = onEvent
+        audioAbort = onAbort
+        audioCommand = AudioTestProtocol.playCommand(outputDevice).toByteArray(Charsets.UTF_8)
+        startAudioTimeout()
+        if (audioNotifyEnabled) {
+            writeAudioCommand(currentGatt, characteristic)
+            return
+        }
+        currentGatt.setCharacteristicNotification(characteristic, true)
+        val descriptor = characteristic.getDescriptor(UUID.fromString(BleUuids.CLIENT_CONFIG_DESCRIPTOR_UUID))
+        if (descriptor == null) {
+            abortAudio("Notificacao de teste indisponivel")
+            return
+        }
+        descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+        if (!currentGatt.writeDescriptor(descriptor)) {
+            abortAudio("Falha ao ativar notificacoes do teste de audio")
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun writeAudioCommand(currentGatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
+        characteristic.value = audioCommand
+        characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        if (!currentGatt.writeCharacteristic(characteristic)) {
+            abortAudio("Falha ao enviar comando de teste")
+        }
+    }
+
+    private fun onAudioNotifyEnabled(currentGatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
+        if (status != BluetoothGatt.GATT_SUCCESS) {
+            abortAudio("Falha ao ativar notificacoes do teste de audio (codigo $status)")
+            return
+        }
+        audioNotifyEnabled = true
+        writeAudioCommand(currentGatt, characteristic)
+    }
+
+    private fun onAudioNotification(text: String) {
+        cancelAudioTimeout()
+        val event = AudioTestProtocol.parseNotification(text)
+        audioEvent?.invoke(event)
+        if (event !is AudioTestEvent.Playing) finishAudio()
+    }
+
+    private fun startAudioTimeout() {
+        cancelAudioTimeout()
+        val task = Runnable { abortAudio(GattValidator.AUDIO_NO_RESPONSE) }
+        audioTimeout = task
+        handler.postDelayed(task, GattValidator.AUDIO_TIMEOUT_MS)
+    }
+
+    private fun cancelAudioTimeout() {
+        audioTimeout?.let { handler.removeCallbacks(it) }
+        audioTimeout = null
+    }
+
+    private fun finishAudio() {
+        cancelAudioTimeout()
+        audioEvent = null
+        audioAbort = null
+        audioCommand = null
+    }
+
+    private fun abortAudio(message: String) {
+        val abort = audioAbort
+        finishAudio()
+        abort?.invoke(message)
+    }
+
     private fun interruptSave() {
         if (saveResponse == null && saveFailure == null) return
         cancelSaveTimeout()
@@ -212,6 +302,7 @@ class GattConnector(
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> gatt.requestMtu(GattValidator.MTU)
                 BluetoothProfile.STATE_DISCONNECTED -> handler.post {
+                    abortAudio("Conexao perdida durante o teste de audio")
                     interruptSave()
                     fail("Conexao encerrada")
                 }
@@ -256,8 +347,12 @@ class GattConnector(
         @SuppressLint("MissingPermission")
         @Suppress("DEPRECATION")
         override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
-            val payload = pendingPayload
             val characteristic = descriptor.characteristic
+            if (characteristic.uuid.toString().equals(BleUuids.AUDIO_TEST_CHARACTERISTIC_UUID, ignoreCase = true)) {
+                handler.post { onAudioNotifyEnabled(gatt, characteristic, status) }
+                return
+            }
+            val payload = pendingPayload
             handler.post {
                 if (status != BluetoothGatt.GATT_SUCCESS || payload == null) {
                     failSave("Falha ao ativar confirmacao do assistente (codigo $status)")
@@ -277,6 +372,14 @@ class GattConnector(
             characteristic: BluetoothGattCharacteristic,
             status: Int
         ) {
+            if (characteristic.uuid.toString().equals(BleUuids.AUDIO_TEST_CHARACTERISTIC_UUID, ignoreCase = true)) {
+                handler.post {
+                    if (status != BluetoothGatt.GATT_SUCCESS) {
+                        abortAudio("Falha ao enviar comando de teste (codigo $status)")
+                    }
+                }
+                return
+            }
             handler.post {
                 if (status != BluetoothGatt.GATT_SUCCESS) {
                     failSave("Falha ao enviar configuracoes (codigo $status)")
@@ -287,7 +390,12 @@ class GattConnector(
         @Suppress("DEPRECATION")
         override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
             val bytes = characteristic.value ?: ByteArray(0)
-            handler.post { succeedSave(String(bytes, Charsets.UTF_8)) }
+            val text = String(bytes, Charsets.UTF_8)
+            if (characteristic.uuid.toString().equals(BleUuids.AUDIO_TEST_CHARACTERISTIC_UUID, ignoreCase = true)) {
+                handler.post { onAudioNotification(text) }
+                return
+            }
+            handler.post { succeedSave(text) }
         }
     }
 }
