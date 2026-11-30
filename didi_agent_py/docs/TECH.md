@@ -1,7 +1,7 @@
 # Diretrizes Técnicas e Padrões de Desenvolvimento (TECH.md)
 
-- **Versão:** `1.0.2`
-- **Data da Versão:** 2026-11-29
+- **Versão:** `1.0.3`
+- **Data da Versão:** 2026-11-30
 - **Status:** Ativo
 - **Ambiente/Linguagem:** Python 3.11+
 
@@ -79,3 +79,120 @@ Todos os arquivos de documentação técnica (`docs/*.md`) devem conter um cabe�
   .venv/bin/pytest --cov=src --cov-report=term-missing --cov-fail-under=100
   ```
 - **Validação de Casos de Uso:** Cada caso de uso documentado em `docs/` deve ter seu equivalente nominal nos blocos de teste para rastreabilidade de requisitos.
+
+---
+
+## 5. Logs Estruturados (Mandatório)
+
+Todo código criado ou alterado em `src/` **deve emitir logs estruturados** que permitam rastrear o início, o resultado e os dados trocados em cada operação de caso de uso — especialmente operações BLE e de áudio. A ausência de logs é considerada defeito de implementação.
+
+### 5.1. Configuração do Logger
+
+Usar exclusivamente o módulo `logging` da biblioteca padrão. Cada módulo deve instanciar seu próprio logger com `__name__`:
+
+```python
+import logging
+logger = logging.getLogger(__name__)
+```
+
+O nível de raiz deve ser configurado na inicialização da aplicação (`main.py` ou similar):
+
+```python
+logging.basicConfig(
+    level=logging.DEBUG,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    datefmt="%Y-%m-%dT%H:%M:%S",
+)
+```
+
+### 5.2. Eventos Obrigatórios de Log por Operação
+
+#### BLE — Escrita Recebida (POST / UC02 / UC03)
+Sempre que o GATT Server receber uma escrita em qualquer característica, deve-se logar:
+
+```python
+logger.info("[BLE][WRITE] Característica=%s | Payload=%s", char_uuid, payload_str)
+```
+
+Exemplo real esperado ao receber salvamento de configurações (`0000D1D2`):
+```
+2026-11-30T14:00:01 [INFO] src.bluetooth.ble_server: [BLE][WRITE] Característica=0000D1D2 | Payload={"deviceName":"Didi Sala","language":"pt-BR","audio":{"selectedInput":"hw:1,0","selectedOutput":"hw:0,0"}}
+```
+
+Exemplo ao receber comando de teste de áudio (`0000D1D4`):
+```
+2026-11-30T14:00:05 [INFO] src.bluetooth.ble_server: [BLE][WRITE] Característica=0000D1D4 | Payload={"action":"play_test_sound","outputDevice":"hw:0,0"}
+```
+
+#### BLE — Leitura Respondida (GET / UC01)
+Ao responder a uma leitura de característica, logar o payload enviado:
+
+```python
+logger.debug("[BLE][READ] Característica=%s | Bytes=%d | Payload=%s", char_uuid, len(data), payload_str)
+```
+
+Exemplo esperado na leitura de `0000D1D2`:
+```
+2026-11-30T14:00:02 [DEBUG] src.bluetooth.ble_server: [BLE][READ] Característica=0000D1D2 | Bytes=306 | Payload={"version":"1.0","deviceName":"Didi Sala","audio":{"selectedInput":"hw:1,0","selectedOutput":"hw:0,0"},...}
+```
+
+#### BLE — Notificação Enviada (NOTIFY / UC02 / UC03)
+Ao emitir qualquer notificação BLE, logar:
+
+```python
+logger.info("[BLE][NOTIFY] Característica=%s | Payload=%s", char_uuid, payload_str)
+```
+
+Exemplo esperado após salvar configurações:
+```
+2026-11-30T14:00:03 [INFO] src.bluetooth.ble_settings_controller: [BLE][NOTIFY] Característica=0000D1D2 | Payload={"status":"success"}
+```
+
+Exemplo após tocar o áudio de teste:
+```
+2026-11-30T14:00:06 [INFO] src.bluetooth.audio_test_handler: [BLE][NOTIFY] Característica=0000D1D4 | Payload={"status":"playing","outputDevice":"hw:0,0"}
+2026-11-30T14:00:08 [INFO] src.bluetooth.audio_test_handler: [BLE][NOTIFY] Característica=0000D1D4 | Payload={"status":"completed","outputDevice":"hw:0,0"}
+```
+
+#### Áudio — Reprodução (`src/audio/`)
+```python
+logger.info("[AUDIO][PLAY] Dispositivo=%s | Arquivo=%s", device_id, file_path)
+logger.info("[AUDIO][PLAY][OK] Dispositivo=%s | Duração=%.2fs", device_id, elapsed)
+logger.error("[AUDIO][PLAY][ERRO] Dispositivo=%s | Erro=%s", device_id, str(exc))
+```
+
+#### Configurações — Persistência (`src/settings/` / `src/database/`)
+```python
+logger.info("[SETTINGS][SAVE] Chaves=%s", list(payload.keys()))
+logger.info("[SETTINGS][SAVE][OK] Chaves persistidas=%s", committed_keys)
+logger.error("[SETTINGS][SAVE][ERRO] %s", str(exc))
+```
+
+#### Áudio — Detecção de Dispositivos ALSA
+```python
+logger.debug("[AUDIO][SCAN] Entradas detectadas=%d | Saídas detectadas=%d", len(inputs), len(outputs))
+logger.debug("[AUDIO][SCAN] Saídas: %s", [d.id for d in outputs])
+```
+
+### 5.3. Níveis de Log por Contexto
+
+| Nível      | Uso                                                                 |
+|:-----------|:--------------------------------------------------------------------|
+| `DEBUG`    | Payloads completos (GET), listas ALSA, detalhes de parsing         |
+| `INFO`     | Início e sucesso de operações BLE (WRITE, NOTIFY), reprodução áudio |
+| `WARNING`  | Fallback ativado (ex: P2 default por ausência de seleção), truncamento de payload |
+| `ERROR`    | Falhas de hardware, erros de validação BLE, exceções capturadas     |
+| `CRITICAL` | Falha ao inicializar GATT Server ou BLE adapter                     |
+
+### 5.4. Regras Obrigatórias
+
+- **Nunca logar credenciais em texto plano:** `wifi.password`, `gemini.apiKey` e qualquer chave secreta devem ser **omitidos** ou substituídos por `***` nos logs.
+- **Payload BLE truncado em log:** Payloads acima de 200 caracteres no log devem ser truncados com `payload_str[:200] + "…"` para não poluir o terminal no Raspberry Pi.
+- **Log de fallback P2:** Sempre que o sistema adotar `hw:0,0` como saída default por ausência de configuração, emitir `WARNING`:
+  ```python
+  logger.warning("[AUDIO][DEFAULT] Nenhuma saída configurada. Usando P2 padrão: hw:0,0")
+  ```
+- **Log de início de servidor BLE:** Ao subir o GATT Server, logar todos os UUIDs registrados:
+  ```python
+  logger.info("[BLE][SERVER] Serviço GATT ativo | UUID=%s | Características=%s", SERVICE_UUID, [SETTINGS_UUID, HARDWARE_UUID, AUDIO_TEST_UUID])
+  ```

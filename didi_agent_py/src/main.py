@@ -10,10 +10,12 @@ from src.bluetooth.ble_server import BleServer
 from src.bluetooth.ble_settings_controller import BleSettingsController
 from src.database.settings_repository import SqliteSettingsRepository
 from src.network.wifi_service import NmcliWifiService
+from src.logging_config import configure_logging
 from src.settings.settings_service import SettingsService
 
 
 async def main() -> None:
+    configure_logging()
     db_path = os.environ.get("DIDI_DB_PATH", "./didi.db")
     repository = SqliteSettingsRepository(db_path)
     audio_service = AlsaAudioDeviceService()

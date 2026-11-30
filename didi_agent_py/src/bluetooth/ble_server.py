@@ -21,6 +21,7 @@ from src.bluetooth.ble_advertisement import (
 )
 from src.bluetooth.ble_settings_controller import BleSettingsController
 from src.bluetooth.bluez_adapter import connect_system_bus, get_adapter
+from src.logging_config import log_event
 
 
 def _run_coro(coro: Any) -> Any:
@@ -203,15 +204,19 @@ class BleServer:
         value = _run_coro(self._controller.handle_hardware_read())
         return _slice_from_offset((value or "").encode(), options)
 
-    def _handle_write(self, svc: Any = None, data: Any = None, options: Any = None) -> None:
+    def _handle_write(self, svc: Any = None, data: Any = None, options: Any = None) -> bool:
         # bluez-peripheral calls setter(service, data, options); tolerate
         # being called with the payload as the first positional argument too.
         payload = data if data is not None else svc
+        text = bytes(payload).decode(errors="replace") if payload is not None else ""
         try:
-            text = bytes(payload).decode(errors="replace") if payload is not None else ""
             _run_coro(self._controller.handle_write(text))
         except Exception as exc:  # noqa: BLE001
+            log_event("ble.write.error", characteristic="settings", bytes=len(text.encode()), error=str(exc))
             print(f"BLE write failed: {exc}")
+            return False
+        log_event("ble.write.ok", characteristic="settings", bytes=len(text.encode()))
+        return True
 
     def _handle_audio_test_write(self, svc: Any = None, data: Any = None, options: Any = None) -> None:
         payload = data if data is not None else svc
