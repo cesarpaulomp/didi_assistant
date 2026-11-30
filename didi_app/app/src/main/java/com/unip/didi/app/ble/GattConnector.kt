@@ -11,10 +11,12 @@ import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
 import java.util.UUID
 
-class GattConnector(context: Context) {
+class GattConnector(
+    context: Context,
+    private val onWriteInterrupted: () -> Unit = {}
+) {
     private val appContext = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
     private var gatt: BluetoothGatt? = null
@@ -28,10 +30,6 @@ class GattConnector(context: Context) {
     private var saveResponse: ((String) -> Unit)? = null
     private var saveFailure: ((String) -> Unit)? = null
     private var saveTimeout: Runnable? = null
-
-    companion object {
-        private const val TAG = "GattConnector"
-    }
 
     @SuppressLint("MissingPermission")
     fun connect(address: String, onReady: () -> Unit, onFailure: (String) -> Unit) {
@@ -186,6 +184,15 @@ class GattConnector(context: Context) {
         failure?.invoke(message)
     }
 
+    private fun interruptSave() {
+        if (saveResponse == null && saveFailure == null) return
+        cancelSaveTimeout()
+        pendingPayload = null
+        saveResponse = null
+        saveFailure = null
+        onWriteInterrupted()
+    }
+
     private fun succeedSave(response: String) {
         val success = saveResponse
         cancelSaveTimeout()
@@ -205,7 +212,7 @@ class GattConnector(context: Context) {
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> gatt.requestMtu(GattValidator.MTU)
                 BluetoothProfile.STATE_DISCONNECTED -> handler.post {
-                    failSave("Conexao perdida durante o envio. Conecte-se novamente e tente salvar")
+                    interruptSave()
                     fail("Conexao encerrada")
                 }
             }
@@ -237,7 +244,6 @@ class GattConnector(context: Context) {
             status: Int
         ) {
             val bytes = characteristic.value ?: ByteArray(0)
-            Log.d(TAG, "read settings status=$status bytes=${bytes.size}")
             handler.post {
                 if (status == BluetoothGatt.GATT_SUCCESS) {
                     succeedRead(String(bytes, Charsets.UTF_8))

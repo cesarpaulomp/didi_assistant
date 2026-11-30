@@ -37,6 +37,7 @@ import com.unip.didi.app.ui.screens.scan.ScanDeviceScreen
 import com.unip.didi.app.ui.screens.scan.ScanUiState
 import com.unip.didi.app.ui.screens.scan.ScanViewModel
 import com.unip.didi.app.ui.screens.settings.DeviceSettingsScreen
+import com.unip.didi.app.ui.screens.settings.DeviceSettingsState
 import com.unip.didi.app.ui.screens.settings.DeviceSettingsViewModel
 import com.unip.didi.app.wifi.WifiPermissions
 import com.unip.didi.app.wifi.WifiScanner
@@ -51,11 +52,22 @@ fun DidiApp() {
         ScanViewModel(onStopScan = { scannerRef?.stop() })
     }
     val state by viewModel.state.collectAsState()
-    val connector = remember(context) { GattConnector(context) }
     val settingsViewModel = remember {
         DeviceSettingsViewModel(onLog = { message -> Log.e("DidiSettings", message) })
     }
     val settingsState by settingsViewModel.state.collectAsState()
+    var connectedAddress by remember { mutableStateOf<String?>(null) }
+    var saveInFlight by remember { mutableStateOf<DeviceSettingsState?>(null) }
+    var pendingSave by remember { mutableStateOf<PendingSave?>(null) }
+    val connector = remember(context) {
+        GattConnector(context, onWriteInterrupted = {
+            settingsViewModel.onSaveInterrupted()
+            val address = connectedAddress
+            val form = saveInFlight
+            if (form != null && address != null) pendingSave = PendingSave(form, address)
+            saveInFlight = null
+        })
+    }
 
     val loadSettings = {
         settingsViewModel.startLoading()
@@ -65,12 +77,37 @@ fun DidiApp() {
         )
     }
 
+    val saveSettings: (DeviceSettingsState) -> Unit = { form ->
+        settingsViewModel.prepareSave(form)?.let { json ->
+            saveInFlight = form
+            connector.writeSettings(
+                payload = json.toByteArray(Charsets.UTF_8),
+                onResponse = { response ->
+                    saveInFlight = null
+                    settingsViewModel.onSaveResponse(response, form)
+                },
+                onError = { message ->
+                    saveInFlight = null
+                    settingsViewModel.onSaveError(message)
+                }
+            )
+        }
+    }
+
     LaunchedEffect(state) {
         if (state is ScanUiState.Connected) current = "settings"
     }
 
     LaunchedEffect(current) {
         if (current == "settings") loadSettings()
+    }
+
+    LaunchedEffect(settingsState.loadId) {
+        val pending = pendingSave
+        if (pending != null && settingsState.loadId > 0 && settingsState.errorMessage == null) {
+            pendingSave = null
+            if (pending.address == connectedAddress) saveSettings(pending.form)
+        }
     }
 
     val wifiScanner = remember(context) { WifiScanner(context) }
@@ -193,6 +230,7 @@ fun DidiApp() {
             onConnect = { device ->
                 scanner.stop()
                 viewModel.connect(device)
+                connectedAddress = device.address
                 connector.connect(
                     address = device.address,
                     onReady = { viewModel.onConnected(device) },
@@ -209,18 +247,12 @@ fun DidiApp() {
             },
             onReload = loadSettings,
             onScanWifi = onScanWifi,
-            onSave = { form ->
-                settingsViewModel.prepareSave(form)?.let { json ->
-                    connector.writeSettings(
-                        payload = json.toByteArray(Charsets.UTF_8),
-                        onResponse = { response -> settingsViewModel.onSaveResponse(response, form) },
-                        onError = { message -> settingsViewModel.onSaveError(message) }
-                    )
-                }
-            }
+            onSave = saveSettings
         )
     }
 }
+
+private data class PendingSave(val form: DeviceSettingsState, val address: String)
 
 @Composable
 fun DidiNavHost(navController: Any? = null) {

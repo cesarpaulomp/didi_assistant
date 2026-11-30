@@ -28,7 +28,7 @@ class WifiScanner(context: Context) {
         val listener = object : BroadcastReceiver() {
             @Suppress("DEPRECATION")
             override fun onReceive(context: Context, intent: Intent) {
-                val networks = wifiManager.scanResults.map {
+                val networks = wifiManager.scanResults.orEmpty().map {
                     WifiNetwork(ssid = it.SSID ?: "", rssi = it.level)
                 }
                 stop()

@@ -39,7 +39,7 @@ def test_parse_empty():
 
 
 @pytest.mark.asyncio
-async def test_service_list_with_runner():
+async def test_service_list_with_runner(tmp_path):
     async def runner(command, args):
         from src.audio.audio_device_service import CommandResult
 
@@ -47,13 +47,18 @@ async def test_service_list_with_runner():
             return CommandResult(stdout=SAMPLE_ARECORD, stderr="")
         return CommandResult(stdout=SAMPLE_APLAY, stderr="")
 
-    service = AlsaAudioDeviceService(runner=runner)
+    from src.audio.asoundrc import AsoundrcWriter
+
+    asoundrc = tmp_path / ".asoundrc"
+    service = AlsaAudioDeviceService(runner=runner, writer=AsoundrcWriter(asoundrc))
     inputs = await service.list_input_devices()
     outputs = await service.list_output_devices()
     assert len(inputs) == 1
     assert len(outputs) == 2
     await service.apply_input_device("hw:1,0")
     await service.apply_output_device("hw:0,0")
+    assert 'slave.pcm "hw:1,0"' in asoundrc.read_text(encoding="utf-8")
+    assert 'slave.pcm "hw:0,0"' in asoundrc.read_text(encoding="utf-8")
 
 
 @pytest.mark.asyncio

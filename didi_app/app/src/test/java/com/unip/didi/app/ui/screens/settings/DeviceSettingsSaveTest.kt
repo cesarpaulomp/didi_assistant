@@ -174,6 +174,16 @@ class DeviceSettingsSaveTest {
     }
 
     @Test
+    fun interruptedSaveKeepsSavingOffAndExplainsResend() {
+        val vm = loadedVm()
+        vm.prepareSave(form())
+        vm.onSaveInterrupted()
+        assertFalse(vm.state.value.isSaving)
+        assertFalse(vm.state.value.saveSuccess)
+        assertEquals(DeviceSettingsViewModel.SAVE_INTERRUPTED, vm.state.value.saveError)
+    }
+
+    @Test
     fun newSaveClearsPreviousError() {
         val vm = loadedVm()
         vm.onSaveError("erro antigo")

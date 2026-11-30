@@ -86,6 +86,10 @@ class DeviceSettingsViewModel(
         }
     }
 
+    fun onSaveInterrupted() {
+        _state.value = _state.value.copy(isSaving = false, saveSuccess = false, saveError = SAVE_INTERRUPTED)
+    }
+
     fun onSaveError(message: String) {
         _state.value = _state.value.copy(isSaving = false, saveSuccess = false, saveError = message)
     }
@@ -93,6 +97,7 @@ class DeviceSettingsViewModel(
     companion object {
         const val LOAD_ERROR = "Falha ao ler configuracoes"
         const val PAYLOAD_TOO_LARGE = "Configuracoes muito grandes para envio BLE"
+        const val SAVE_INTERRUPTED = "Conexao perdida durante o envio. Sera reenviado ao reconectar ao mesmo assistente"
         const val VERSION_INCOMPATIBLE = "Versao do assistente nao suportada por este aplicativo. Atualize o app"
         private const val ATT_WRITE_OVERHEAD = 3
         const val MAX_PAYLOAD_BYTES = GattValidator.MTU - ATT_WRITE_OVERHEAD

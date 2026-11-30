@@ -9,7 +9,6 @@ import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
-import android.util.Log
 import androidx.core.content.ContextCompat
 
 class BleScanner(
@@ -25,7 +24,6 @@ class BleScanner(
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
             val device = result.device
-            Log.d(TAG, "result addr=${device.address} name=${result.scanRecord?.deviceName} uuids=${result.scanRecord?.serviceUuids} rssi=${result.rssi}")
             var name = result.scanRecord?.deviceName ?: device.name
             val advertisesDidiService = result.scanRecord?.serviceUuids?.any {
                 it.uuid.toString().equals(BleUuids.SERVICE_UUID, ignoreCase = true)
@@ -38,14 +36,10 @@ class BleScanner(
         }
 
         override fun onScanFailed(errorCode: Int) {
-            Log.e(TAG, "scan failed code=$errorCode")
             onError("Falha no scan BLE (codigo $errorCode)")
         }
     }
 
-    companion object {
-        private const val TAG = "BleScanner"
-    }
 
     fun isBluetoothEnabled(): Boolean = adapter?.isEnabled == true
 
@@ -74,7 +68,6 @@ class BleScanner(
         val settings = ScanSettings.Builder()
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
-        Log.d(TAG, "startScan")
         try {
             scanner.startScan(null, settings, scanCallback)
         } catch (e: SecurityException) {

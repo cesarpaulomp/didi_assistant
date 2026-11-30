@@ -5,8 +5,10 @@ import asyncio
 import re
 import subprocess
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable, Awaitable
 
+from src.audio.asoundrc import DEFAULT_DEVICE, AsoundrcWriter
 from src.settings.settings_types import AudioDevice
 
 
@@ -47,8 +49,11 @@ def parse_alsa_devices(output: str) -> list[AudioDevice]:
 
 
 class AlsaAudioDeviceService:
-    def __init__(self, runner: CommandRunner | None = None) -> None:
+    def __init__(self, runner: CommandRunner | None = None, writer: AsoundrcWriter | None = None) -> None:
         self._runner: CommandRunner = runner if runner is not None else SubprocessCommandRunner().run
+        self._writer: AsoundrcWriter = writer if writer is not None else AsoundrcWriter(Path.home() / ".asoundrc")
+        self._selected_input: str | None = None
+        self._selected_output: str | None = None
 
     async def list_input_devices(self) -> list[AudioDevice]:
         try:
@@ -65,7 +70,17 @@ class AlsaAudioDeviceService:
             return []
 
     async def apply_input_device(self, device_id: str) -> None:
-        return None
+        self._selected_input = device_id
+        self._sync_default_devices()
 
     async def apply_output_device(self, device_id: str) -> None:
-        return None
+        self._selected_output = device_id
+        self._sync_default_devices()
+
+    def _sync_default_devices(self) -> None:
+        if self._selected_input is None and self._selected_output is None:
+            return
+        self._writer.write(
+            self._selected_input or DEFAULT_DEVICE,
+            self._selected_output or DEFAULT_DEVICE,
+        )
