@@ -147,10 +147,7 @@ class BleServer:
         self._service = service
         self._characteristic = char
 
-        advert = DidiAdvertisement()
-        bus.export(ADVERT_PATH, advert)
-        advert_manager = adapter._proxy.get_interface(ADVERTISING_MANAGER_INTERFACE)
-        await advert_manager.call_register_advertisement(ADVERT_PATH, {})
+        advert, advert_manager = await self._register_advertisement(bus, adapter, self._name)
 
         self._bus = bus
         self._adapter = adapter
@@ -168,6 +165,22 @@ class BleServer:
                 pass
 
         self._update_callback = notify_cb
+
+    async def _replace_advertisement(self, name: str) -> None:
+        if self._advert_manager is not None and self._advert_path is not None:
+            await self._advert_manager.call_unregister_advertisement(self._advert_path)
+            self._bus.unexport(self._advert_path, ADVERTISEMENT_INTERFACE)
+        self._advert, self._advert_manager = await self._register_advertisement(
+            self._bus, self._adapter, name
+        )
+        self._advert_path = ADVERT_PATH
+
+    async def _register_advertisement(self, bus: Any, adapter: Any, name: str) -> tuple[Any, Any]:
+        advert = DidiAdvertisement(name)
+        bus.export(ADVERT_PATH, advert)
+        advert_manager = adapter._proxy.get_interface(ADVERTISING_MANAGER_INTERFACE)
+        await advert_manager.call_register_advertisement(ADVERT_PATH, {})
+        return advert, advert_manager
 
     async def stop(self) -> None:
         self._started = False
@@ -195,10 +208,11 @@ class BleServer:
         if not self._started:
             return
         if self._adapter is not None:
-            # Only the adapter alias changes. Restarting the GATT service here
-            # would re-register it while the phone is connected.
+            # Alias and advertisement change; the GATT service is not touched,
+            # so an active connection is kept.
             await self._adapter.set_alias(name)
-            log_event("ble.alias.updated", name=name)
+            await self._replace_advertisement(name)
+            log_event("ble.name.updated", name=name)
             return
         await self.stop()
         await self.start()

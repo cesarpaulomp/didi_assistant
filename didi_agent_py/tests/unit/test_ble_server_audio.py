@@ -103,6 +103,44 @@ async def test_settings_write_received_event_is_logged(capsys):
     assert "event=ble.write.received" in capsys.readouterr().err
 
 
+@pytest.mark.asyncio
+async def test_replace_advertisement_without_previous_registration():
+    class Manager:
+        def __init__(self):
+            self.registered = []
+
+        async def call_register_advertisement(self, path, options):
+            self.registered.append(path)
+
+    class Proxy:
+        def __init__(self, manager):
+            self._manager = manager
+
+        def get_interface(self, name):
+            return self._manager
+
+    class Adapter:
+        def __init__(self, manager):
+            self._proxy = Proxy(manager)
+
+    class Bus:
+        def __init__(self):
+            self.exported = []
+
+        def export(self, path, iface):
+            self.exported.append(path)
+
+    manager = Manager()
+    server = BleServer(RecordingController(), advertise_factory=None, stop_factory=None)
+    server._bus = Bus()
+    server._adapter = Adapter(manager)
+    server._advert_manager = None
+    server._advert_path = None
+    await server._replace_advertisement("Didi Sala")
+    assert manager.registered == ["/com/didi/assistant/advert0"]
+    assert server._advert_path == "/com/didi/assistant/advert0"
+
+
 def test_task_done_ignores_cancelled_future():
     server = BleServer(RecordingController(), advertise_factory=None, stop_factory=None)
     future: asyncio.Future = asyncio.get_event_loop_policy().new_event_loop().create_future()

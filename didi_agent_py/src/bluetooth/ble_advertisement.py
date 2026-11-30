@@ -15,7 +15,7 @@ from __future__ import annotations
 from dbus_next.constants import PropertyAccess
 from dbus_next.service import ServiceInterface, dbus_property, method
 
-from src.bluetooth.ble_constants import DIDI_SERVICE_UUID
+from src.bluetooth.ble_constants import DEFAULT_DEVICE_NAME, DIDI_SERVICE_UUID
 
 ADVERTISEMENT_INTERFACE = "org.bluez.LEAdvertisement1"
 ADVERTISING_MANAGER_INTERFACE = "org.bluez.LEAdvertisingManager1"
@@ -37,15 +37,18 @@ def short_uuid(full_uuid: str) -> str:
 
 
 class DidiAdvertisement(ServiceInterface):
-    """Advertisement exposing the Didi service UUID.
+    """Advertisement exposing the Didi service UUID and the device name.
 
-    The device name is not sent here: BlueZ already includes the adapter alias
-    (set by the agent) and rejects a second LocalName with
-    "Local name already included".
+    LE scanners only see the name carried in this advertisement; the adapter
+    alias is only used by classic inquiry (EIR). BlueZ 5.82 once rejected a
+    LocalName with "Local name already included" while a previous advertisement
+    was still registered, so the name is set only when the advertisement is
+    (re)registered.
     """
 
-    def __init__(self, service_uuid: str = DIDI_SERVICE_UUID) -> None:
+    def __init__(self, name: str = DEFAULT_DEVICE_NAME, service_uuid: str = DIDI_SERVICE_UUID) -> None:
         super().__init__(ADVERTISEMENT_INTERFACE)
+        self._name = name
         self._service_uuid = short_uuid(service_uuid)
 
     @method()
@@ -59,4 +62,8 @@ class DidiAdvertisement(ServiceInterface):
     @dbus_property(PropertyAccess.READ)
     def ServiceUUIDs(self) -> "as":  # type: ignore[valid-type]
         return [self._service_uuid]
+
+    @dbus_property(PropertyAccess.READ)
+    def LocalName(self) -> "s":  # type: ignore[valid-type]
+        return self._name
 

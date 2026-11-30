@@ -179,6 +179,11 @@ async def test_default_start_path(monkeypatch):
     assert server._started is True
     assert server._bus is bus_before
     assert server._service is service_before
+    from src.bluetooth.ble_advertisement import DidiAdvertisement
+
+    assert DidiAdvertisement.LocalName.fget(server._advert) == "NewName"
+    assert server._adapter.manager.registered == "/com/didi/assistant/advert0"
+    assert server._adapter.manager.unregistered == "/com/didi/assistant/advert0"
     final_adapter = server._adapter
     final_bus = server._bus
     await server.stop()
