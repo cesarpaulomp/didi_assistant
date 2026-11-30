@@ -1,4 +1,4 @@
-# Especificação Técnica: Scripts de Setup e Inicialização do Ambiente
+﻿# Especificação Técnica: Scripts de Setup e Inicialização do Ambiente
 
 - **ID do Documento:** `0000-setup`
 - **Versão:** `1.0.0`
@@ -55,7 +55,7 @@ Esta especificação define os requisitos, o comportamento e a implementação d
   2. O script valida que possui privilégios para executar `apt-get` (ou prefixa comandos com `sudo` caso não seja executado diretamente como `root`).
   3. O script atualiza a lista de repositórios do sistema: `sudo apt-get update`.
   4. O script instala de forma não-interativa (`DEBIAN_FRONTEND=noninteractive` com `-y`) os pacotes essenciais do sistema:
-     - **Python & Build Tools:** `python3`, `python3-pip`, `python3-venv`, `python3-dev`, `build-essential`, `git`.
+     - **Audio (ALSA):** `libasound2-dev`, `alsa-utils`, `mpg123`.
      - **Áudio (ALSA):** `libasound2-dev`, `alsa-utils`.
      - **Bluetooth & D-Bus (BlueZ):** `bluez`, `bluez-tools`, `libdbus-1-dev`, `libglib2.0-dev`.
      - **Rede:** `network-manager`.
@@ -157,7 +157,7 @@ $SUDO apt-get update
 
 # Instala pacotes essenciais do sistema operacional
 echo "Instalando pacotes de sistema (Python, ALSA, BlueZ, NetworkManager)..."
-$SUDO DEBIAN_FRONTEND=noninteractive apt-get install -y \
+$SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y \
     python3 \
     python3-pip \
     python3-venv \
@@ -166,6 +166,7 @@ $SUDO DEBIAN_FRONTEND=noninteractive apt-get install -y \
     git \
     libasound2-dev \
     alsa-utils \
+    mpg123 \
     bluez \
     bluez-tools \
     network-manager \
