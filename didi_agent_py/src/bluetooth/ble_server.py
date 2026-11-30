@@ -211,28 +211,42 @@ class BleServer:
         value = _run_coro(self._controller.handle_hardware_read())
         return _slice_from_offset((value or "").encode(), options)
 
-    def _handle_write(self, svc: Any = None, data: Any = None, options: Any = None) -> bool:
+    def _handle_write(self, svc: Any = None, data: Any = None, options: Any = None) -> None:
         # bluez-peripheral calls setter(service, data, options); tolerate
         # being called with the payload as the first positional argument too.
         payload = data if data is not None else svc
         text = bytes(payload).decode(errors="replace") if payload is not None else ""
-        try:
-            _run_coro(self._controller.handle_write(text))
-        except Exception as exc:  # noqa: BLE001
-            log_event("ble.write.error", characteristic="settings", bytes=len(text.encode()), error=str(exc))
-            print(f"BLE write failed: {exc}")
-            return False
-        log_event("ble.write.ok", characteristic="settings", bytes=len(text.encode()))
-        return True
+        log_event("ble.write.received", characteristic="settings", bytes=len(text.encode()))
+        self._spawn(self._controller.handle_write(text), "settings.write")
 
     def _handle_audio_test_write(self, svc: Any = None, data: Any = None, options: Any = None) -> None:
         payload = data if data is not None else svc
         text = bytes(payload).decode(errors="replace") if payload is not None else ""
+        log_event("ble.write.received", characteristic="audio_test", bytes=len(text.encode()))
+        self._spawn(self._controller.handle_audio_test(text), "audio_test.write")
+
+    def _spawn(self, coro: Any, label: str) -> None:
+        """Run a write on the server loop without blocking it.
+
+        Writes must run on the loop that owns the D-Bus connection (BlueZ calls
+        and set_alias). Blocking here would stop that loop from serving them.
+        """
         if self._loop is None:
+            coro.close()
             return
-        future = asyncio.run_coroutine_threadsafe(self._controller.handle_audio_test(text), self._loop)
+        future = asyncio.run_coroutine_threadsafe(coro, self._loop)
         self._audio_tasks.add(future)
-        future.add_done_callback(self._audio_tasks.discard)
+        future.add_done_callback(lambda f: self._on_task_done(f, label))
+
+    def _on_task_done(self, future: Any, label: str) -> None:
+        self._audio_tasks.discard(future)
+        if future.cancelled():
+            return
+        exc = future.exception()
+        if exc is not None:
+            # Controllers notify the phone and log their own validation errors;
+            # this only records failures that escaped them.
+            log_event("ble.task.error", task=label, error=str(exc))
 
     def notify_audio(self, data: str) -> None:
         if self._audio_characteristic is None or self._loop is None:

@@ -19,6 +19,9 @@ class RecordingController:
     async def handle_audio_test(self, data):
         self.received.append(data)
 
+    async def handle_write(self, data):
+        return None
+
 
 class FakeCharacteristic:
     def __init__(self):
@@ -69,6 +72,44 @@ async def test_notify_audio_pushes_on_audio_characteristic():
     server.notify_audio('{"status":"playing"}')
     await asyncio.sleep(0)
     assert char.changed_values == [b'{"status":"playing"}']
+
+
+@pytest.mark.asyncio
+async def test_settings_write_runs_on_server_loop_and_logs_task_failure(capsys):
+    from src.logging_config import configure_logging
+
+    class FailingController(RecordingController):
+        async def handle_write(self, data):
+            raise RuntimeError("apply boom")
+
+    configure_logging()
+    server = BleServer(FailingController(), advertise_factory=None, stop_factory=None)
+    server._loop = asyncio.get_running_loop()
+    server._handle_write(None, b"{}")
+    await asyncio.sleep(0.05)
+    assert server._audio_tasks == set()
+    assert "event=ble.task.error" in (capsys.readouterr().err)
+
+
+@pytest.mark.asyncio
+async def test_settings_write_received_event_is_logged(capsys):
+    from src.logging_config import configure_logging
+
+    configure_logging()
+    server = BleServer(RecordingController(), advertise_factory=None, stop_factory=None)
+    server._loop = asyncio.get_running_loop()
+    server._handle_write(None, b'{"deviceName":"x"}')
+    await asyncio.sleep(0.05)
+    assert "event=ble.write.received" in capsys.readouterr().err
+
+
+def test_task_done_ignores_cancelled_future():
+    server = BleServer(RecordingController(), advertise_factory=None, stop_factory=None)
+    future: asyncio.Future = asyncio.get_event_loop_policy().new_event_loop().create_future()
+    future.cancel()
+    server._audio_tasks.add(future)
+    server._on_task_done(future, "label")
+    assert future not in server._audio_tasks
 
 
 def test_notify_audio_without_characteristic_is_noop():

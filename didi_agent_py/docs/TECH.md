@@ -30,6 +30,14 @@ Todos os arquivos de documentação técnica (`docs/*.md`) devem conter um cabe�
 
 ---
 
+## 1.2. Threads e Loop do Servidor BLE
+- Objetos D-Bus (`MessageBus`, `Adapter`, proxies do BlueZ) pertencem ao loop asyncio principal do `BleServer`.
+- Escritas GATT (settings e teste de audio) sao agendadas nesse loop com `run_coroutine_threadsafe` e **nunca bloqueiam** a thread principal. Nao use `asyncio.run` nem `join` dentro de um setter.
+- Leituras GATT (getters) podem usar `_run_coro`, porque nao tocam em objetos D-Bus.
+- Falhas de tarefas que escapam do controller sao registradas em `event=ble.task.error`.
+
+---
+
 ## 2. Limites de Engenharia de Protocolo BLE (GATT / ATT MTU)
 
 ### 2.1. Limites Estritos de Tamanho de Payload

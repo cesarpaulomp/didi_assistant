@@ -10,6 +10,7 @@ Tabela de rastreabilidade e controle de versão das implementações executadas 
 | `docs/0001-settings.md` (`UC02`) | `1.0.4` | `2026-11-29` | Update/Refatoracao | POST com bloco unificado `audio.selectedInput`/`audio.selectedOutput`; chaves legadas `audioInput`/`audioOutput` nao sao mais aceitas |
 | `docs/0001-settings.md` (`UC02`) | `1.0.4` | `2026-11-30` | Complemento | Aplicacao ALSA: dispositivos padrao gravados em `~/.asoundrc` (escrita atomica, IDs validados, lado nao escolhido vai para `default`) |
 | `docs/0001-settings.md` (`UC03`) | `1.0.5` | `2026-11-30` | Nova Implementacao | `Audio Test Characteristic` (D2D4, WRITE+NOTIFY): `play_test_sound`, `stop_test_sound`, saida padrao (P2 `hw:0,0` ou selecionada); reproducao assincrona de `src/assets/alert.mp3`; notifica `playing`, `completed`, `error`; `mpg123` no full-setup |
+| `docs/0001-settings.md` (`UC02`) | `1.0.6` | `2026-11-30` | Correcao | Escritas BLE passam a rodar no loop do servidor (nao em thread separada). Corrige `attached to a different loop` ao alterar o nome. Ver `TECH.md` 1.2 |
 | `docs/0001-settings.md` (`UC02`) | `1.0.6` | `2026-11-30` | Correcao | Alteracao de `deviceName` nao reinicia mais o GATT/anuncio; atualiza so o alias BlueZ. Evita queda do link e timeout de confirmacao no app |
 | `docs/0000-setup.md` (`UC01`) | `1.0.0` | `2026-11-28` | Nova Implementação | Setup rápido do ambiente Python (`setup.sh`) |
 | `docs/0000-setup.md` (`UC02`) | `1.0.0` | `2026-11-28` | Nova Implementação | Setup completo de sistema (`full-setup.sh`) |
