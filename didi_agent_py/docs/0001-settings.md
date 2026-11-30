@@ -1,7 +1,7 @@
 # Especificação Técnica: Feature de Configurações (BLE & SQLite)
 
 - **ID do Documento:** `0001-settings`
-- **Versão:** `1.0.5`
+- **Versão:** `1.0.6`
 - **Data da Versão:** 2026-11-30
 - **Status:** Aprovado / Especificação de Implementação
 - **Ambiente/Linguagem:** Python 3.11+
@@ -101,7 +101,7 @@ Para garantir compatibilidade universal, evitar fragmentação e garantir que ca
      - **`wifi.password` e `gemini.apiKey`:** Strings válidas (quando fornecidas).
   4. O Didi persiste as configurações no banco SQLite (tabela `settings`) através de transação atômica (`repository.set_many`), preservando credenciais já cadastradas caso campos opcionais venham vazios ou omitidos.
   5. O Didi aplica as configurações a nível de sistema operacional e de runtime:
-     - Atualiza o nome de anúncio BLE (*Advertising Name* / *Local Name*) no BlueZ/runtime para novos anúncios e conexões.
+     - **Regra:** o nome e alterado apenas pelo alias do adaptador BlueZ (`set_alias`), sem reiniciar o servico GATT nem o anuncio enquanto houver conexao BLE ativa. Reiniciar o GATT durante a conexao derruba o link e impede novas conexoes ate reiniciar o agent. Atualiza o nome de anúncio BLE (*Advertising Name* / *Local Name*) no BlueZ/runtime para novos anúncios e conexões.
      - Configura e conecta à rede Wi-Fi via utilitários do sistema (`nmcli dev wifi connect <SSID> password <PASSWORD>` assíncrono).
      - Atualiza os dispositivos padrão de áudio no ALSA/runtime.
      - Atualiza as credenciais do cliente Gemini e a voz do motor TTS.

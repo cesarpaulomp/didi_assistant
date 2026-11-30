@@ -192,9 +192,16 @@ class BleServer:
 
     async def set_device_name(self, name: str) -> None:
         self._name = name
-        if self._started:
-            await self.stop()
-            await self.start()
+        if not self._started:
+            return
+        if self._adapter is not None:
+            # Only the adapter alias changes. Restarting the GATT service here
+            # would re-register it while the phone is connected.
+            await self._adapter.set_alias(name)
+            log_event("ble.alias.updated", name=name)
+            return
+        await self.stop()
+        await self.start()
 
     def _handle_read(self, svc: Any = None, options: Any = None) -> bytes:
         value = _run_coro(self._controller.handle_read())

@@ -171,8 +171,14 @@ async def test_default_start_path(monkeypatch):
     server.notify("ping2")
     await asyncio.sleep(0)
 
+    bus_before = server._bus
+    service_before = server._service
     await server.set_device_name("NewName")
     assert server.name == "NewName"
+    assert server._adapter.props.get("Alias") == "NewName"
+    assert server._started is True
+    assert server._bus is bus_before
+    assert server._service is service_before
     final_adapter = server._adapter
     final_bus = server._bus
     await server.stop()
