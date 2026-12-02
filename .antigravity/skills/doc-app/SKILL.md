@@ -16,40 +16,38 @@ Esta skill orienta a criação e atualização de especificações de casos de u
 - **Responsabilidades do App:**
   - Escanear redes Wi-Fi disponíveis no smartphone para oferecer opções ao usuário.
   - Conectar ao GATT Server do Didi (UUID `0000D1D1-0000-1000-8000-00805F9B34FB`).
-  - Ler configurações via característica GATT (`UC01` do agente) e exibir opções (idiomas, vozes TTS, microfones, saídas de áudio).
-  - Enviar payload consolidado via escrita GATT (`UC02` do agente).
+  - Ler configurações via característica GATT (`settings/uc-001` do agente) e exibir opções (idiomas, vozes TTS, microfones, saídas de áudio).
+  - Enviar payload consolidado via escrita GATT (`settings/uc-002` do agente).
 
 ---
 
 ## 2. Padrão de Nomenclatura e Localização
-- Local de destino: `didi_app/docs/NNNN-<nome-da-feature>.md` (sequencial de 4 dígitos, ex: `0001-setup-wizard.md`, `0002-ble-connectivity.md`).
+- Pasta da feature: `didi_app/docs/<nome-da-feature>/` (ex: `didi_app/docs/ble-scan-connect/`, `didi_app/docs/device-configuration/`).
+  - `info.md`: Informações compartilhadas relevantes para todos os casos de uso da feature (visão geral, índice de casos de uso, componentes de UI Jetpack Compose, integração BLE e permissões Android).
+  - `uc-00X.md`: Regra de negócio individual por caso de uso (ex: `uc-000.md`, `uc-001.md`).
 - Documentos mestres: `didi_app/docs/PRD.md` e `didi_app/docs/TECH.md`.
 
 ---
 
-## 3. Estrutura Obrigatória do Documento
-Todo documento no `didi_app/docs/` deve seguir o padrão:
+## 3. Estrutura Obrigatória dos Documentos
 
+### 3.1. `info.md` (Contexto Compartilhado da Feature)
 ```markdown
-# [Título da Funcionalidade / Tela / Caso de Uso]
+# Informações Gerais: [Título da Funcionalidade / Tela]
 
-- **ID do Documento:** `NNNN-<nome>`
+- **ID do Documento:** `<feature>/info`
 - **Versão:** `1.0.0`
 - **Data da Versão:** YYYY-MM-DD
 - **Status:** [Rascunho | Proposta | Aprovado | Especificação de Implementação]
-- **Componentes Relacionados:** `didi_app/src/...`
+- **Componentes Relacionados:** `didi_app/app/src/...`
 
 ---
 
 ## 1. Visão Geral e Contexto
 (Objetivo da tela ou fluxo móvel no app Android).
 
-## 2. Casos de Uso
-### UCXX: [Nome do Caso de Uso]
-- **Ator Principal:** Usuário final (App Mobile).
-- **Pré-condições:** (ex: Bluetooth habilitado, permissões de localização/Nearby Devices concedidas).
-- **Fluxo Principal:** (Passo a passo da interação do usuário com a UI).
-- **Fluxos Alternativos / Tratamento de Erros:** (ex: falha de pareamento BLE, Wi-Fi sem conexão).
+## 2. Índice de Casos de Uso
+- [`uc-001.md`](./uc-001.md): [Nome do Caso de Uso]
 
 ## 3. Componentes de UI e Fluxo de Telas (Jetpack Compose)
 (Descrição das telas, estados de UI `StateFlow`, diálogos e componentes visuais).
@@ -59,6 +57,27 @@ Todo documento no `didi_app/docs/` deve seguir o padrão:
 
 ## 5. Permissões e Requisitos de Sistema Android
 (Permissões em AndroidManifest.xml: `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`, `ACCESS_FINE_LOCATION`, etc.).
+```
+
+### 3.2. `uc-00X.md` (Regra de Negócio por Caso de Uso)
+```markdown
+# UC-00X: [Nome do Caso de Uso]
+
+- **ID do Documento:** `<feature>/uc-00X`
+- **Versão:** `1.0.0`
+- **Data da Versão:** YYYY-MM-DD
+- **Status:** [Rascunho | Proposta | Aprovado | Especificação de Implementação]
+- **Contexto Compartilhado:** [`info.md`](./info.md)
+- **Componentes Relacionados:** `didi_app/app/src/...`
+
+---
+
+## Regra de Negócio e Especificação
+
+- **Ator Principal:** Usuário final (App Mobile).
+- **Pré-condições:** (ex: Bluetooth habilitado, permissões de localização/Nearby Devices concedidas).
+- **Fluxo Principal:** (Passo a passo da interação do usuário com a UI).
+- **Fluxos Alternativos / Exceções:** (ex: falha de pareamento BLE, Wi-Fi sem conexão).
 ```
 
 ---

@@ -1,6 +1,6 @@
-# Especificação Técnica: Feature de Configurações (BLE & SQLite)
+# Informações Gerais: Feature de Configurações (BLE & SQLite)
 
-- **ID do Documento:** `0001-settings`
+- **ID do Documento:** `settings/info`
 - **Versão:** `1.0.8`
 - **Data da Versão:** 2026-12-02
 - **Status:** Aprovado / Especificação de Implementação
@@ -48,95 +48,11 @@ Para garantir compatibilidade universal, evitar fragmentação e garantir que ca
 
 ---
 
-## 2. Casos de Uso
+## 2. Índice de Casos de Uso
 
-### UC01: Consulta de Configurações e Dispositivos Disponíveis (GET / Leitura BLE Sequencial)
-- **Ator Principal:** Usuário (via App Mobile).
-- **Pré-condições:** 
-  - Dispositivo Didi ligado e com serviço BLE ativo e anunciando (*advertising*).
-  - App Mobile conectado ao GATT Server do Didi com MTU negociado em 512 bytes.
-- **Fluxo Principal:**
-  1. O app mobile solicita a leitura da **Settings Characteristic** (`0000D1D2-...`).
-  2. O Didi consulta o banco SQLite e retorna o estado atual compacto:
-     - `version`: Versão do agente/protocolo com valor fixo `"1.0"`.
-     - `deviceName`: Nome configurado do assistente.
-     - `wifi`: Objeto com `ssid` e booleano `hasPassword`.
-     - `gemini`: Booleano `isConfigured`.
-     - `language`: Objeto com o idioma selecionado (`selected`).
-     - `tts`: Objeto com a voz selecionada (`selectedVoice`).
-     - `audio`: Objeto com identificadores selecionados (`selectedInput`, `selectedOutput`).
-     *(Estimativa baseada em medição de teste com SSID e nomes longos: ~306 bytes, limite ATT: 511 bytes)*.
-  3. Após o término bem-sucedido da leitura anterior, o app mobile solicita sequencialmente a leitura da **Hardware Devices Characteristic** (`0000D1D3-...`).
-  4. O Didi detecta dinamicamente no sistema operacional (via utilitários ALSA `arecord -l` e `aplay -l`) os dispositivos físicos de áudio, aplicando a **regra de teto estrito em bytes UTF-8** (máximo 480 bytes):
-     - Sanitiza o nome de cada dispositivo limitando a 32 caracteres.
-     - Serializa o JSON com `ensure_ascii=False` para evitar escape inflacionado de caracteres acentuados.
-     - Mede o tamanho em bytes codificados em UTF-8 (`len(json_bytes)`).
-     - Se exceder **480 bytes**, remove itens excedentes do fim das listas (priorizando a manutenção do dispositivo atualmente ativo em `settings`) e seta `"truncated": true`.
-  5. O Didi nunca expõe dados sensíveis (senhas ou chaves de API): retorna apenas booleanos indicando se a senha do Wi-Fi (`hasPassword`) e a chave do Gemini (`isConfigured`) já estão cadastradas.
-  6. O app mobile correlaciona os dois payloads lidos sequencialmente, resolve as opções de idiomas e vozes localmente com base na `version: "1.0"` e renderiza a tela de configurações completa.
-- **Tratamento de Versão Incompatível:**
-  - O app realiza a comparação semântica numérica (`major.minor`). Se a versão do agente possuir `major > 1` (ou não for reconhecida pelo app), o app **deve alertar o usuário** sobre a incompatibilidade e **bloquear a operação de salvamento**, prevenindo corrupção de parâmetros.
-
-### UC02: Aplicação e Persistência de Configurações (POST / Escrita BLE)
-- **Ator Principal:** Usuário (via App Mobile).
-- **Pré-condições:** 
-  - App Mobile conectado ao Didi via BLE.
-  - O app mobile escaneou as redes Wi-Fi disponíveis no ambiente local do smartphone.
-- **Fluxo Principal:**
-  1. O usuário preenche as configurações no aplicativo:
-     - Nome personalizado do dispositivo / Bluetooth (ex: `"Didi Sala"`, `"Didi Quarto"`).
-     - SSID e senha da rede Wi-Fi selecionada.
-     - Chave de API do Google Gemini.
-     - Seleção de idioma (ex: `pt-BR`, `en-US`).
-     - Seleção de voz do TTS (ex: `pt-BR-Wavenet-A`).
-     - Seleção de microfone e saída de áudio no formato unificado (`audio.selectedInput` e `audio.selectedOutput`).
-  2. O app mobile envia todas as seleções de uma só vez (payload atômico em JSON de ~352 bytes, inferior ao teto de 509 bytes) para a característica GATT de escrita `0000D1D2-...`.
-  3. O Didi valida o formato e a integridade de cada campo recebido (`ValidationError`):
-     - **`deviceName`:** String não-vazia (1 a 26 caracteres após `.strip()`), aceitando apenas caracteres alfanuméricos, espaços, hífens e underscores (`^[A-Za-z0-9 _-]+$`).
-     - **`language`:** Valida se o código pertence à lista de idiomas suportados (`is_supported_language`).
-     - **`tts.selectedVoice`:** Valida se a voz pertence à lista suportada (`is_supported_voice`).
-     - **`audio.selectedInput`:** Valida se o dispositivo informado existe na lista de microfones detectados pelo ALSA/sistema (`audioInputs`).
-     - **`audio.selectedOutput`:** Valida se o dispositivo informado existe na lista de saídas detectadas pelo ALSA/sistema (`audioOutputs`).
-     - **`wifi.ssid`:** String não-vazia.
-     - **`wifi.password` e `gemini.apiKey`:** Strings válidas (quando fornecidas).
-  4. O Didi persiste as configurações no banco SQLite (tabela `settings`) através de transação atômica (`repository.set_many`), preservando credenciais já cadastradas caso campos opcionais venham vazios ou omitidos.
-  5. O Didi aplica as configurações a nível de sistema operacional e de runtime:
-     - **Regra:** ao alterar o nome, o agent atualiza o alias do adaptador BlueZ (`set_alias`) e registra de novo somente o anuncio LE com o `LocalName` novo. O servico GATT nao e reiniciado, para nao derrubar uma conexao ativa. O nome visto por scanners LE vem do anuncio, nao do alias. Atualiza o nome de anúncio BLE (*Advertising Name* / *Local Name*) no BlueZ/runtime para novos anúncios e conexões.
-     - Configura e conecta à rede Wi-Fi via utilitários do sistema (`nmcli dev wifi connect <SSID> password <PASSWORD>` assíncrono).
-     - Atualiza os dispositivos padrão de áudio no ALSA/runtime.
-     - Atualiza as credenciais do cliente Gemini e a voz do motor TTS.
-  6. O Didi emite notificação BLE com o payload JSON estruturado de status:
-     - Sucesso: `{"status":"success"}`
-     - Erro de validação ou de sistema: `{"status":"error","message":"<descrição do erro>"}`
-  7. O app mobile exibe confirmação ao usuário.
-- **Fluxos Alternativos / Exceções:**
-  - **Payload Inválido ou Parâmetros Incompatíveis:** O Didi aborta a gravação, notifica `{"status":"error","message":"..."}` e retorna status de erro no handshake GATT.
-
-### UC03: Teste de Saída de Áudio via BLE (Reprodução de Áudio de Alerta)
-- **Ator Principal:** Usuário (via App Mobile).
-- **Pré-condições:**
-  - Dispositivo Didi conectado via BLE ao aplicativo móvel.
-  - Arquivo de áudio presente em `src/assets/fx/alert.mp3`.
-  - Dispositivo de saída de áudio alvo disponível no sistema (ou a saída padrão P2 `hw:0,0`).
-- **Fluxo Principal:**
-  1. O usuário clica no botão "Testar Saída de Áudio" na interface do aplicativo mobile.
-  2. O app mobile envia um comando JSON de escrita via GATT Write Request para a característica **Audio Test Characteristic** (`0000D1D4-0000-1000-8000-00805F9B34FB`):
-     ```json
-     {
-       "action": "play_test_sound",
-       "outputDevice": "hw:0,0"
-     }
-     ```
-     *(Nota: Se `outputDevice` for omitido ou nulo, o agente utiliza a saída configurada ativa; caso nenhuma esteja configurada, adota a saída P2 padrão `hw:0,0`).*
-  3. O módulo de áudio do Didi (`src/audio/`) decodifica e reproduz de forma assíncrona o arquivo `src/assets/fx/alert.mp3` direcionado ao dispositivo de áudio especificado (usando utilitários ALSA como `mpg123 -a <device>`, `ffplay`, `paplay` ou player ALSA nativo sem bloquear o loop assíncrono).
-  4. O Didi emite notificação BLE na característica `0000D1D4-...` informando o status da execução:
-     - Início da reprodução: `{"status": "playing", "outputDevice": "hw:0,0"}`
-     - Conclusão com sucesso: `{"status": "completed", "outputDevice": "hw:0,0"}`
-  5. O app mobile recebe as notificações e exibe feedback visual para o usuário (ex: animação de som tocando e retorno ao estado normal após conclusão).
-- **Fluxos Alternativos / Exceções:**
-  - **Dispositivo de Saída Ocupado ou Inexistente:** Caso o comando falhe ao abrir a interface ALSA selecionada, o Didi emite notificação: `{"status": "error", "message": "Falha ao inicializar dispositivo de áudio hw:..."}` e o app exibe snackbar de erro.
-  - **Arquivo `alert.mp3` Não Encontrado:** O Didi notifica erro imediato: `{"status": "error", "message": "Arquivo de áudio alert.mp3 não encontrado"}`.
-  - **Cancelamento / Interrupção:** Caso chegue uma nova requisição com `action: "stop_test_sound"`, qualquer reprodução corrente é interrompida imediatamente.
+- [`uc-001.md`](./uc-001.md): Consulta de Configurações e Dispositivos Disponíveis (GET / Leitura BLE Sequencial)
+- [`uc-002.md`](./uc-002.md): Aplicação e Persistência de Configurações (POST / Escrita BLE)
+- [`uc-003.md`](./uc-003.md): Teste de Saída de Áudio via BLE (Reprodução de Áudio de Alerta)
 
 ---
 
@@ -352,5 +268,5 @@ O app mobile envia comando de escrita na característica `0000D1D4-0000-1000-800
 Para manter o baixo consumo de memória (1 GB RAM):
 - **Nome Bluetooth / Advertising:** Quando `device_name` for atualizado, o módulo `src/bluetooth/` atualiza o nome local no adapter BlueZ via D-Bus ou reiniciando o anúncio BLE com o novo nome.
 - **Detecção de Áudio:** Executar parsing da saída dos utilitários nativos do ALSA (`arecord -l` para microfones e `aplay -l` para saídas) via `subprocess.run` ou `asyncio.create_subprocess_exec`, convertendo para a estrutura de dados Python / JSON.
-- **Reprodução de Alerta (`alert.mp3`):** Para o teste de áudio (`UC03`), reproduzir de modo assíncrono o arquivo `src/assets/fx/alert.mp3` via utilitário de áudio de baixo consumo (`mpg123 -a <device>`, `ffplay -nodisp -autoexit`, ou decodificador ALSA) direcionado ao dispositivo de áudio selecionado (ou `hw:0,0` / default P2).
+- **Reprodução de Alerta (`alert.mp3`):** Para o teste de áudio (`uc-003`), reproduzir de modo assíncrono o arquivo `src/assets/fx/alert.mp3` via utilitário de áudio de baixo consumo (`mpg123 -a <device>`, `ffplay -nodisp -autoexit`, ou decodificador ALSA) direcionado ao dispositivo de áudio selecionado (ou `hw:0,0` / default P2).
 - **Configuração de Rede:** Aplicar credenciais de Wi-Fi via utilitário de terminal (`nmcli dev wifi connect <SSID> password <PASSWORD>` ou atualizando o `wpa_supplicant.conf` via `wpa_cli`), validando o sucesso da conexão antes de confirmar ao usuário.

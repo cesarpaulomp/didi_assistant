@@ -235,5 +235,5 @@ pytest --cov=src --cov-report=term-missing --cov-fail-under=100
 
 - [PRD.md](file:///c:/Projects/unip/didi_assistant/didi_agent_py/docs/PRD.md): Visão geral do produto e arquitetura.
 - [TECH.md](file:///c:/Projects/unip/didi_assistant/didi_agent_py/docs/TECH.md): Regras de desenvolvimento e padrões de engenharia.
-- [0001-settings.md](file:///c:/Projects/unip/didi_assistant/didi_agent_py/docs/0001-settings.md): Especificação completa do protocolo BLE e persistência SQLite.
+- [settings/info.md](file:///c:/Projects/unip/didi_assistant/didi_agent_py/docs/settings/info.md): Especificação completa do protocolo BLE, persistência SQLite e índice de casos de uso de configurações.
 - [AGENTS.md](file:///c:/Projects/unip/didi_assistant/didi_agent_py/AGENTS.md): Regras operacionais para agentes autônomos de IA.

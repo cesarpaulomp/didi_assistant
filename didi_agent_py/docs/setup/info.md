@@ -1,6 +1,6 @@
-﻿# Especificação Técnica: Scripts de Setup e Inicialização do Ambiente
+# Informações Gerais: Scripts de Setup e Inicialização do Ambiente
 
-- **ID do Documento:** `0000-setup`
+- **ID do Documento:** `setup/info`
 - **Versão:** `1.0.0`
 - **Data da Versão:** 2026-11-28
 - **Status:** Aprovado / Especificação de Implementação
@@ -19,54 +19,10 @@ Esta especificação define os requisitos, o comportamento e a implementação d
 
 ---
 
-## 2. Casos de Uso
+## 2. Índice de Casos de Uso
 
-### UC01: Setup Rápido de Dependências Python (`setup.sh`)
-- **Ator Principal:** Desenvolvedor ou Agente de IA.
-- **Objetivo:** Provisionar ou sincronizar o ambiente virtual Python (`.venv`) de forma isolada e limpa.
-- **Pré-condições:**
-  - `python3` (versão 3.11+) e o módulo `venv` instalados no sistema.
-  - Arquivo `requirements.txt` presente na raiz de `didi_agent_py/`.
-- **Fluxo Principal:**
-  1. O usuário executa `./setup.sh` a partir da raiz de `didi_agent_py/` (ou de qualquer diretório, resolvendo o caminho relativo do script).
-  2. O script ativa a opção `set -e` para abortar imediatamente caso ocorra algum erro fatal.
-  3. O script verifica se o diretório `.venv/` já existe:
-     - Se não existir, cria o ambiente virtual via `python3 -m venv .venv`.
-     - Se já existir, reutiliza o ambiente existente sem apagar configurações prévias.
-  4. O script ativa o ambiente virtual (`source .venv/bin/activate`).
-  5. O script atualiza as ferramentas de empacotamento base (`pip`, `setuptools`, `wheel`) dentro do `.venv`.
-  6. O script instala/atualiza todas as dependências declaradas executando `pip install -r requirements.txt`.
-  7. O script exibe mensagem amigável confirmando que o ambiente Python está pronto para uso.
-- **Fluxos Alternativos / Exceções:**
-  - **Python 3 ausente:** O script detecta a ausência de `python3` e interrompe a execução com código de saída 1 e mensagem explicativa.
-  - **`requirements.txt` não encontrado:** O script interrompe a execução com erro caso o arquivo não exista.
-
----
-
-### UC02: Setup Completo de Sistema e Hardware (`full-setup.sh`)
-- **Ator Principal:** Desenvolvedor ou Administrador do Sistema configurando uma nova Raspberry Pi.
-- **Objetivo:** Instalar pacotes de sistema operacional, configurar grupos de permissões de hardware, habilitar serviços essenciais e invocar o setup do ambiente Python.
-- **Pré-condições:**
-  - Sistema operacional Linux baseado em Debian (Raspberry Pi OS Lite Bookworm recomendado).
-  - Acesso à internet para download de pacotes via `apt-get`.
-  - Permissões de superusuário (`sudo` / `root`) para os comandos de sistema.
-- **Fluxo Principal:**
-  1. O usuário executa `bash full-setup.sh` (ou `./full-setup.sh`).
-  2. O script valida que possui privilégios para executar `apt-get` (ou prefixa comandos com `sudo` caso não seja executado diretamente como `root`).
-  3. O script atualiza a lista de repositórios do sistema: `sudo apt-get update`.
-  4. O script instala de forma não-interativa (`DEBIAN_FRONTEND=noninteractive` com `-y`) os pacotes essenciais do sistema:
-     - **Audio (ALSA):** `libasound2-dev`, `alsa-utils`, `mpg123`.
-     - **Áudio (ALSA):** `libasound2-dev`, `alsa-utils`.
-     - **Bluetooth & D-Bus (BlueZ):** `bluez`, `bluez-tools`, `libdbus-1-dev`, `libglib2.0-dev`.
-     - **Rede:** `network-manager`.
-  5. O script adiciona o usuário atual (ex: `$USER` ou `pi`) aos grupos de hardware necessários para operar sem `root`:
-     - `sudo usermod -aG audio,bluetooth,netdev $USER`
-  6. O script garante que o serviço de Bluetooth do sistema está habilitado e em execução:
-     - `sudo systemctl enable --now bluetooth`
-  7. O script delega a configuração do ambiente Python invocando `./setup.sh` (ou executando os passos do UC01 de forma encadeada).
-  8. O script exibe resumo do provisionamento e orienta o usuário sobre eventuais necessidades de reinicialização de sessão para que os novos grupos de usuário entrem em vigor.
-- **Fluxos Alternativos / Exceções:**
-  - **Falha de conexão com os repositórios APT:** O script interrompe a execução informando falha de rede.
+- [`uc-001.md`](./uc-001.md): Setup Rápido de Dependências Python (`setup.sh`)
+- [`uc-002.md`](./uc-002.md): Setup Completo de Sistema e Hardware (`full-setup.sh`)
 
 ---
 

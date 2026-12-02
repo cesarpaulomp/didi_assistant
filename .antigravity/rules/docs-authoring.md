@@ -6,8 +6,8 @@ alwaysApply: true
 
 # Diretrizes para Redação de Documentação Técnica (Didi)
 
-- **Versão:** `1.2.0`
-- **Data da Versão:** 2026-11-28
+- **Versão:** `2.0.0`
+- **Data da Versão:** 2026-12-02
 - **Status:** Ativo / Obrigatório
 
 Este documento orienta os agentes Antigravity sobre os padrões rigorosos de criação, formatação, versionamento e evolução de documentos técnicos para ambos os subprojetos:
@@ -17,8 +17,13 @@ Este documento orienta os agentes Antigravity sobre os padrões rigorosos de cri
 ---
 
 ## 1. Padrão de Localização
-- Especificações do assistente IoT: `didi_agent_py/docs/NNNN-<feature>.md`.
-- Especificações do aplicativo Android: `didi_app/docs/NNNN-<feature>.md`.
+As especificações de funcionalidades são organizadas em pastas por tema/feature (`docs/<feature>/`):
+- **Assistente IoT (`didi_agent_py`):**
+  - Contexto compartilhado da feature: `didi_agent_py/docs/<feature>/info.md`
+  - Regra de negócio por caso de uso: `didi_agent_py/docs/<feature>/uc-00X.md` (ex: `uc-001.md`, `uc-002.md`)
+- **Aplicativo Android (`didi_app`):**
+  - Contexto compartilhado da feature: `didi_app/docs/<feature>/info.md`
+  - Regra de negócio por caso de uso: `didi_app/docs/<feature>/uc-00X.md` (ex: `uc-000.md`, `uc-001.md`)
 
 ---
 
@@ -28,7 +33,7 @@ Todo documento criado ou alterado em qualquer uma das pastas `docs/` deve conter
 ```markdown
 # [Título do Documento ou Feature]
 
-- **ID do Documento:** `NNNN-<nome>`
+- **ID do Documento:** `<feature>/info` ou `<feature>/uc-00X`
 - **Versão:** `1.0.0`
 - **Data da Versão:** YYYY-MM-DD
 - **Status:** [Rascunho | Proposta | Aprovado | Especificação de Implementação]

@@ -53,7 +53,7 @@ Todos os arquivos de documentação técnica (`docs/*.md`) devem conter um cabe�
 
 ### Regra 1: Cobertura de Testes Unitários de 100% e Validação de Casos de Uso
 - **100% de Cobertura de Linhas (Line Coverage):** Todo código-fonte criado ou alterado em `src/` deve possuir testes unitários correspondentes executados via `pytest` com plugin `pytest-cov`, garantindo 100% de cobertura de linhas (`statements`, `branches`, `functions` e `lines`).
-- **Aderência aos Casos de Uso:** Os testes unitários não devem apenas exercitar caminhos felizes de execução, mas sim validar explicitamente todas as regras de negócio, fluxos alternativos, validações de erro e restrições descritas nos documentos de casos de uso (ex: `docs/0001-settings.md` e PRDs subsequentes).
+- **Aderência aos Casos de Uso:** Os testes unitários não devem apenas exercitar caminhos felizes de execução, mas sim validar explicitamente todas as regras de negócio, fluxos alternativos, validações de erro e restrições descritas nos documentos de casos de uso (ex: `docs/settings/info.md`, `docs/settings/uc-00X.md` e PRDs subsequentes).
 - **Sem Falsos Positivos:** Mocks (`unittest.mock`, `pytest-mock`, `unittest.mock.AsyncMock`) devem ser estritamente tipados e refletir comportamentos reais dos componentes e subsistemas (ex: SQLite, ALSA, BLE/BlueZ, Gemini API).
 
 ---

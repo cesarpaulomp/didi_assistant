@@ -22,21 +22,24 @@ Esta skill orienta a criação e atualização de especificações de casos de u
 ---
 
 ## 2. Padrão de Nomenclatura e Localização
-- Local de destino: `didi_agent_py/docs/NNNN-<nome-da-feature>.md` (onde `NNNN` é sequencial de 4 dígitos, ex: `0001-settings.md`).
+- Pasta da feature: `didi_agent_py/docs/<nome-da-feature>/` (ex: `didi_agent_py/docs/settings/`, `didi_agent_py/docs/setup/`).
+  - `info.md`: Informações compartilhadas relevantes para todos os casos de uso da feature (visão geral, índice de casos de uso, persistência SQLite, contratos BLE/payloads e integração com SO).
+  - `uc-00X.md`: Regra de negócio individual por caso de uso (ex: `uc-001.md`, `uc-002.md`).
 - Documentos mestres: `didi_agent_py/docs/PRD.md` e `didi_agent_py/docs/TECH.md`.
 
 ---
 
-## 3. Estrutura Obrigatória do Documento
-Todo documento deve seguir rigorosamente o padrão:
+## 3. Estrutura Obrigatória dos Documentos
 
+### 3.1. `info.md` (Contexto Compartilhado da Feature)
 ```markdown
-# [Título da Funcionalidade / Caso de Uso]
+# Informações Gerais: [Título da Funcionalidade]
 
-- **ID do Documento:** `NNNN-<nome>`
+- **ID do Documento:** `<feature>/info`
 - **Versão:** `1.0.0`
 - **Data da Versão:** YYYY-MM-DD
 - **Status:** [Rascunho | Proposta | Aprovado | Especificação de Implementação]
+- **Ambiente/Linguagem:** Python 3.11+
 - **Componentes Relacionados:** `didi_agent_py/src/...`
 
 ---
@@ -44,12 +47,8 @@ Todo documento deve seguir rigorosamente o padrão:
 ## 1. Visão Geral e Contexto
 (Contextualizar o hardware Raspberry Pi, baixo uso de RAM e ausência de web/desktop).
 
-## 2. Casos de Uso
-### UCXX: [Nome do Caso de Uso]
-- **Ator Principal:** [Usuário via App Mobile BLE | Usuário via Voz]
-- **Pré-condições:**
-- **Fluxo Principal:** (Passos determinísticos)
-- **Fluxos Alternativos / Exceções:**
+## 2. Índice de Casos de Uso
+- [`uc-001.md`](./uc-001.md): [Nome do Caso de Uso]
 
 ## 3. Modelo de Persistência (SQLite)
 (Tabelas, schemas, índices, campos).
@@ -59,6 +58,27 @@ Todo documento deve seguir rigorosamente o padrão:
 
 ## 5. Integração com Sistema Operacional (Raspberry Pi OS)
 (Uso de comandos nativos do ALSA `arecord`/`aplay`, rede `nmcli`/`wpa_cli`, controle de 1 GB RAM).
+```
+
+### 3.2. `uc-00X.md` (Regra de Negócio por Caso de Uso)
+```markdown
+# UC-00X: [Nome do Caso de Uso]
+
+- **ID do Documento:** `<feature>/uc-00X`
+- **Versão:** `1.0.0`
+- **Data da Versão:** YYYY-MM-DD
+- **Status:** [Rascunho | Proposta | Aprovado | Especificação de Implementação]
+- **Contexto Compartilhado:** [`info.md`](./info.md)
+- **Componentes Relacionados:** `didi_agent_py/src/...`
+
+---
+
+## Regra de Negócio e Especificação
+
+- **Ator Principal:** [Usuário via App Mobile BLE | Usuário via Voz]
+- **Pré-condições:**
+- **Fluxo Principal:** (Passos determinísticos)
+- **Fluxos Alternativos / Exceções:**
 ```
 
 ---
