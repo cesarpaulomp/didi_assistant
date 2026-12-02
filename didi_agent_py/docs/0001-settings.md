@@ -1,8 +1,8 @@
 # Especificação Técnica: Feature de Configurações (BLE & SQLite)
 
 - **ID do Documento:** `0001-settings`
-- **Versão:** `1.0.7`
-- **Data da Versão:** 2026-11-30
+- **Versão:** `1.0.8`
+- **Data da Versão:** 2026-12-02
 - **Status:** Aprovado / Especificação de Implementação
 - **Ambiente/Linguagem:** Python 3.11+
 - **Componentes Relacionados:** `src/bluetooth/`, `src/database/`, `src/audio/`, `src/settings/`, `src/network/`, `src/assets/`
@@ -35,7 +35,7 @@ Para garantir compatibilidade universal, evitar fragmentação e garantir que ca
    - **Responsabilidade:** Responsável exclusivamente por inspecionar e listar dinamicamente os componentes físicos de áudio detectados no Raspberry Pi (microfones ALSA `arecord` e saídas ALSA `aplay`).
 3. **`Audio Test Characteristic` (`0000D1D4-0000-1000-8000-00805F9B34FB`):**
    - **Propriedades:** `WRITE`, `NOTIFY`.
-   - **Responsabilidade:** Recebe comandos para execução de teste de saída de áudio física, acionando a reprodução do arquivo de áudio de alerta (`src/assets/alert.mp3`) no dispositivo de saída atualmente selecionado ou especificado no comando. Notifica o status (`playing`, `completed`, `error`).
+   - **Responsabilidade:** Recebe comandos para execução de teste de saída de áudio física, acionando a reprodução do arquivo de áudio de alerta (`src/assets/fx/alert.mp3`) no dispositivo de saída atualmente selecionado ou especificado no comando. Notifica o status (`playing`, `completed`, `error`).
 
 ### Padrão P2 3.5mm como Default de Saída de Áudio:
 - Caso o usuário não tenha selecionado explicitamente nenhuma saída de áudio no setup inicial (ou o banco de dados SQLite retorne vazio/nulo para `audio_output_device`), o sistema adota automaticamente como padrão a **saída física analógica P2 (Jack 3.5mm onboard do Raspberry Pi)**, tipicamente identificada como `hw:0,0` (ou o dispositivo ALSA correspondente ao fone/headphone analógico onboard).
@@ -116,7 +116,7 @@ Para garantir compatibilidade universal, evitar fragmentação e garantir que ca
 - **Ator Principal:** Usuário (via App Mobile).
 - **Pré-condições:**
   - Dispositivo Didi conectado via BLE ao aplicativo móvel.
-  - Arquivo de áudio presente em `src/assets/alert.mp3`.
+  - Arquivo de áudio presente em `src/assets/fx/alert.mp3`.
   - Dispositivo de saída de áudio alvo disponível no sistema (ou a saída padrão P2 `hw:0,0`).
 - **Fluxo Principal:**
   1. O usuário clica no botão "Testar Saída de Áudio" na interface do aplicativo mobile.
@@ -128,7 +128,7 @@ Para garantir compatibilidade universal, evitar fragmentação e garantir que ca
      }
      ```
      *(Nota: Se `outputDevice` for omitido ou nulo, o agente utiliza a saída configurada ativa; caso nenhuma esteja configurada, adota a saída P2 padrão `hw:0,0`).*
-  3. O módulo de áudio do Didi (`src/audio/`) decodifica e reproduz de forma assíncrona o arquivo `src/assets/alert.mp3` direcionado ao dispositivo de áudio especificado (usando utilitários ALSA como `mpg123 -a <device>`, `ffplay`, `paplay` ou player ALSA nativo sem bloquear o loop assíncrono).
+  3. O módulo de áudio do Didi (`src/audio/`) decodifica e reproduz de forma assíncrona o arquivo `src/assets/fx/alert.mp3` direcionado ao dispositivo de áudio especificado (usando utilitários ALSA como `mpg123 -a <device>`, `ffplay`, `paplay` ou player ALSA nativo sem bloquear o loop assíncrono).
   4. O Didi emite notificação BLE na característica `0000D1D4-...` informando o status da execução:
      - Início da reprodução: `{"status": "playing", "outputDevice": "hw:0,0"}`
      - Conclusão com sucesso: `{"status": "completed", "outputDevice": "hw:0,0"}`
@@ -188,7 +188,7 @@ A comunicação Bluetooth Low Energy deve ser implementada em `src/bluetooth/` u
 #### Característica 3: Audio Test Characteristic
 - **UUID:** `0000D1D4-0000-1000-8000-00805F9B34FB`
 - **Propriedades:** `WRITE`, `NOTIFY`
-- **Finalidade:** Recepção de comandos de teste de áudio (tocar arquivo `src/assets/alert.mp3`) na saída especificada ou default (P2 `hw:0,0`), notificando estados de execução (`playing`, `completed`, `error`).
+- **Finalidade:** Recepção de comandos de teste de áudio (tocar arquivo `src/assets/fx/alert.mp3`) na saída especificada ou default (P2 `hw:0,0`), notificando estados de execução (`playing`, `completed`, `error`).
 
 > **Nota sobre o Nome de Anúncio (*Advertising Name*):** Ao iniciar o GATT Server ou após atualização do valor `device_name`, o anúncio BLE deve utilizar o valor configurado (limitado pelo MTU/payload do pacote de advertising, recomendando-se até 20-26 caracteres legíveis).
 
@@ -352,5 +352,5 @@ O app mobile envia comando de escrita na característica `0000D1D4-0000-1000-800
 Para manter o baixo consumo de memória (1 GB RAM):
 - **Nome Bluetooth / Advertising:** Quando `device_name` for atualizado, o módulo `src/bluetooth/` atualiza o nome local no adapter BlueZ via D-Bus ou reiniciando o anúncio BLE com o novo nome.
 - **Detecção de Áudio:** Executar parsing da saída dos utilitários nativos do ALSA (`arecord -l` para microfones e `aplay -l` para saídas) via `subprocess.run` ou `asyncio.create_subprocess_exec`, convertendo para a estrutura de dados Python / JSON.
-- **Reprodução de Alerta (`alert.mp3`):** Para o teste de áudio (`UC03`), reproduzir de modo assíncrono o arquivo `src/assets/alert.mp3` via utilitário de áudio de baixo consumo (`mpg123 -a <device>`, `ffplay -nodisp -autoexit`, ou decodificador ALSA) direcionado ao dispositivo de áudio selecionado (ou `hw:0,0` / default P2).
+- **Reprodução de Alerta (`alert.mp3`):** Para o teste de áudio (`UC03`), reproduzir de modo assíncrono o arquivo `src/assets/fx/alert.mp3` via utilitário de áudio de baixo consumo (`mpg123 -a <device>`, `ffplay -nodisp -autoexit`, ou decodificador ALSA) direcionado ao dispositivo de áudio selecionado (ou `hw:0,0` / default P2).
 - **Configuração de Rede:** Aplicar credenciais de Wi-Fi via utilitário de terminal (`nmcli dev wifi connect <SSID> password <PASSWORD>` ou atualizando o `wpa_supplicant.conf` via `wpa_cli`), validando o sucesso da conexão antes de confirmar ao usuário.

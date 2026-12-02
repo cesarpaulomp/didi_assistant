@@ -13,6 +13,7 @@ Tabela de rastreabilidade e controle de versão das implementações executadas 
 | `docs/0001-settings.md` (`UC02`) | `1.0.6` | `2026-11-30` | Correcao | Escritas BLE passam a rodar no loop do servidor (nao em thread separada). Corrige `attached to a different loop` ao alterar o nome. Ver `TECH.md` 1.2 |
 | `docs/0001-settings.md` (`UC02`) | `1.0.6` | `2026-11-30` | Correcao | Alteracao de `deviceName` nao reinicia mais o GATT/anuncio; atualiza so o alias BlueZ. Evita queda do link e timeout de confirmacao no app |
 | `docs/0001-settings.md` (`UC02`) | `1.0.7` | `2026-11-30` | Correcao | Nome do dispositivo volta a ser anunciado: `LocalName` no anuncio LE, re-registrado ao trocar o nome (alias + anuncio; GATT intacto). Requer teste no Pi (bluetoothctl e nRF Connect). Se o BlueZ rejeitar com "Local name already included", reverter este passo |
+| `docs/0001-settings.md` (`UC03`) | `1.0.8` | `2026-12-02` | Atualizacao | `alert.mp3` passa a ficar em `src/assets/fx/alert.mp3`; `AlertSoundPlayer` atualizado e coberto por teste de caminho |
 | `docs/0000-setup.md` (`UC01`) | `1.0.0` | `2026-11-28` | Nova Implementação | Setup rápido do ambiente Python (`setup.sh`) |
 | `docs/0000-setup.md` (`UC02`) | `1.0.0` | `2026-11-28` | Nova Implementação | Setup completo de sistema (`full-setup.sh`) |
 | `docs/0001-settings.md` (`UC01`) | `1.0.5` | `2026-11-30` | Update/Refatoração | Default de saída P2 (`hw:0,0`): se `audio_output_device` não persistido, resolve para saída analógica onboard |

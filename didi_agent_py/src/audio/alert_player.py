@@ -1,11 +1,11 @@
-"""Plays the alert sound (src/assets/alert.mp3) on a given ALSA output without blocking the loop."""
+"""Plays the alert sound (src/assets/fx/alert.mp3) on a given ALSA output without blocking the loop."""
 from __future__ import annotations
 
 import asyncio
 from pathlib import Path
 from typing import Any
 
-ALERT_ASSET = Path(__file__).resolve().parent.parent / "assets" / "alert.mp3"
+ALERT_ASSET = Path(__file__).resolve().parent.parent / "assets" / "fx" / "alert.mp3"
 ALERT_FILE_NAME = "alert.mp3"
 
 

@@ -45,6 +45,11 @@ def patch_subprocess(monkeypatch, process: FakeProcess) -> list[tuple]:
     return calls
 
 
+def test_default_asset_follows_spec_path():
+    assert alert_module.ALERT_ASSET.parts[-3:] == ("assets", "fx", "alert.mp3")
+    assert alert_module.ALERT_ASSET.is_file()
+
+
 @pytest.mark.asyncio
 async def test_missing_asset_raises(tmp_path):
     player = AlertSoundPlayer(asset_path=tmp_path / "missing.mp3")
