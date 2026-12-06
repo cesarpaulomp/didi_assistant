@@ -59,7 +59,7 @@ class DeviceSettingsViewModelTest {
     fun catalogsAreResolvedLocallyFromVersion() {
         val state = loadedVm().state.value
         assertEquals(3, state.availableLanguages.size)
-        assertEquals(5, state.availableVoices.size)
+        assertEquals(3, state.availableVoices.size)
     }
 
     @Test

@@ -41,3 +41,5 @@ Este arquivo registra o historico e a rastreabilidade das implementacoes de caso
 | `docs/ble-scan-connect/uc-003.md` | `1.0.4` | `2026-11-30` | Update/Refatoração | Validação de conexão agora inclui `0000D1D4` (Audio Test Characteristic) como obrigatória |
 | `docs/device-configuration/uc-001.md` | `1.0.6` | `2026-11-30` | Update/Refatoração | P2 default: `selectedAudioOutput null` → pré-seleciona `hw:0,0`; UX: Dropdown de saída exibe P2 como padrão |
 | `docs/device-configuration/uc-005.md` | `1.0.6` | `2026-11-30` | Nova Especificação | Botão "Testar Saída de Áudio" no Card 5: dispara `play_test_sound` em `0000D1D4`, exibe estado `isTestingAudio`, Snackbar de resultado |
+| `docs/device-configuration/uc-001.md` | `1.0.7` | `2026-12-05` | Update/Refatoração | Escopo estrito de 3 idiomas (`pt-BR`, `en-US`, `es-ES`); catálogo de vozes espelha o agent (3 vozes `pt-BR`); parser faz fallback de idioma/voz fora do catálogo |
+| `docs/device-configuration/info.md` | `1.0.7` | `2026-12-05` | Update/Refatoração | Seção 4.4: idiomas exclusivamente `pt-BR`/`en-US`/`es-ES` e `availableVoices` restrito às 3 vozes do agent |

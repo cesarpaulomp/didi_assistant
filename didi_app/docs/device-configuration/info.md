@@ -1,8 +1,8 @@
 # Informações Gerais: Telas de Configuração e Parametrização do Assistente
 
 - **ID do Documento:** `device-configuration/info`
-- **Versão:** `1.0.6`
-- **Data da Versão:** 2026-11-30
+- **Versão:** `1.0.7`
+- **Data da Versão:** 2026-12-05
 - **Status:** Especificação de Implementação
 - **Componentes Relacionados:** `didi_app/app/src/main/java/com/unip/didi/app/ui/navigation/`, `didi_app/app/src/main/java/com/unip/didi/app/ui/screens/settings/`, `didi_app/app/src/main/java/com/unip/didi/app/wifi/`, `didi_app/app/src/main/java/com/unip/didi/app/ble/`
 
@@ -200,7 +200,8 @@ Com base no campo `version` retornado pelo assistente (`"1.0"`), o app móvel ca
 - A fonte de verdade das opções suportadas na versão `1.0` é o arquivo `didi_agent_py/src/config/supported_options.py`. O app Android mantém um espelho sincronizado desse catálogo.
 
 - **Versão "1.0":**
-  - **Idiomas (`availableLanguages`):**
+  - **Idiomas (`availableLanguages` — Escopo Estrito de 3 Idiomas):**
+    O aplicativo e o agente atendem **exclusivamente** aos 3 idiomas abaixo:
     - `pt-BR`: `"Português (Brasil)"`
     - `en-US`: `"English (US)"`
     - `es-ES`: `"Español"`
@@ -208,6 +209,7 @@ Com base no campo `version` retornado pelo assistente (`"1.0"`), o app móvel ca
     - `pt-BR-Wavenet-A`: `"Voz Feminina Padrão"`
     - `pt-BR-Wavenet-B`: `"Voz Masculina Padrão"`
     - `pt-BR-Neural2-A`: `"Neural Natural Feminina"`
+    *(Nota: O agente mapeia internamente a voz selecionada para a voz `edge-tts` correspondente ao idioma ativo dentre `pt-BR`, `en-US` e `es-ES`.)*
 
 > **Regra de Incompatibilidade de Versão:** A comparação de versão é semântica/numérica (`major.minor`). Se o assistente retornar uma versão incompatível (ex: `major > 1`), o aplicativo exibe mensagem de incompatibilidade e **bloqueia o salvamento**, protegendo as configurações do assistente.
 

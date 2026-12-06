@@ -13,9 +13,7 @@ object AgentCatalogProvider {
     private val VOICES_V1 = listOf(
         VoiceOptionDto("pt-BR-Wavenet-A", "Voz Feminina Padrão"),
         VoiceOptionDto("pt-BR-Wavenet-B", "Voz Masculina Padrão"),
-        VoiceOptionDto("pt-BR-Neural2-A", "Neural Natural Feminina"),
-        VoiceOptionDto("en-US-Wavenet-D", "English US Male"),
-        VoiceOptionDto("en-US-Neural2-F", "English US Female")
+        VoiceOptionDto("pt-BR-Neural2-A", "Neural Natural Feminina")
     )
 
     fun isCompatible(version: String): Boolean {

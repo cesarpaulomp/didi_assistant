@@ -1,8 +1,8 @@
 # Informações Gerais: Scripts de Setup e Inicialização do Ambiente
 
 - **ID do Documento:** `setup/info`
-- **Versão:** `1.0.0`
-- **Data da Versão:** 2026-11-28
+- **Versão:** `1.0.1`
+- **Data da Versão:** 2026-12-05
 - **Status:** Aprovado / Especificação de Implementação
 - **Ambiente/Linguagem:** Python 3.11+ / Bash (Linux Debian/Raspberry Pi OS Bookworm)
 - **Componentes Relacionados:** `didi_agent_py/full-setup.sh`, `didi_agent_py/setup.sh`, `didi_agent_py/requirements.txt`
@@ -127,7 +127,9 @@ $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y \
     bluez-tools \
     network-manager \
     libdbus-1-dev \
-    libglib2.0-dev
+    libglib2.0-dev \
+    curl \
+    unzip
 
 # Adiciona o usuário atual aos grupos de hardware necessários
 CURRENT_USER="${SUDO_USER:-$USER}"
@@ -142,9 +144,34 @@ if command -v systemctl &> /dev/null; then
     $SUDO systemctl enable --now bluetooth || true
 fi
 
-# Executa o setup do ambiente Python
+# Executa o setup do ambiente Python (instala requirements.txt, incluindo openwakeword, webrtcvad-wheels, vosk, edge-tts e Babel)
 echo "Executando setup do ambiente Python..."
 bash ./setup.sh
+
+# Download idempotente dos modelos Vosk (pt-br, en-us, es-es)
+download_vosk_model() {
+    local lang_dir="$1"
+    local model_name="$2"
+    local model_url="$3"
+    local target_base="src/assets/models/vosk/${lang_dir}"
+    local target_dir="${target_base}/${model_name}"
+
+    if [ -d "$target_dir" ]; then
+        echo "Modelo Vosk '${model_name}' já presente em ${target_dir}. Pulando..."
+        return 0
+    fi
+
+    mkdir -p "$target_base"
+    local tmp_zip="/tmp/${model_name}.zip"
+    echo "Baixando modelo Vosk '${model_name}' para ${target_base}..."
+    curl -fsSL "$model_url" -o "$tmp_zip"
+    unzip -q -o "$tmp_zip" -d "$target_base"
+    rm -f "$tmp_zip"
+}
+
+download_vosk_model "pt-br" "vosk-model-small-pt-0.3" "https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip"
+download_vosk_model "en-us" "vosk-model-small-en-us-0.15" "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
+download_vosk_model "es-es" "vosk-model-small-es-0.42" "https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip"
 
 echo "========================================================"
 echo "=== [Didi Agent] Full Setup concluído com sucesso!   ==="

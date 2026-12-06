@@ -101,6 +101,47 @@ class SettingsJsonParserTest {
     }
 
     @Test
+    fun unknownLanguageFallsBackToSupportedScope() {
+        val json = stateJson.replace("\"selected\": \"en-US\"", "\"selected\": \"fr-FR\"")
+        val payload = SettingsJsonParser.parse(json, hardwareJson)
+        assertEquals("pt-BR", payload.selectedLanguage)
+    }
+
+    @Test
+    fun unknownVoiceFallsBackToSupportedScope() {
+        val json = stateJson.replace(
+            "\"selectedVoice\": \"pt-BR-Wavenet-A\"",
+            "\"selectedVoice\": \"en-US-Wavenet-D\""
+        )
+        val payload = SettingsJsonParser.parse(json, hardwareJson)
+        assertEquals("pt-BR-Wavenet-A", payload.selectedVoice)
+    }
+
+    @Test
+    fun blankVoiceIsPreserved() {
+        val json = stateJson.replace(
+            "\"selectedVoice\": \"pt-BR-Wavenet-A\"",
+            "\"selectedVoice\": \"\""
+        )
+        val payload = SettingsJsonParser.parse(json, hardwareJson)
+        assertEquals("", payload.selectedVoice)
+    }
+
+    @Test
+    fun incompatibleVersionKeepsSelectionsWithoutCatalog() {
+        val json = stateJson
+            .replace("\"version\": \"1.0\"", "\"version\": \"2.0\"")
+            .replace("\"selected\": \"en-US\"", "\"selected\": \"fr-FR\"")
+            .replace(
+                "\"selectedVoice\": \"pt-BR-Wavenet-A\"",
+                "\"selectedVoice\": \"en-US-Wavenet-D\""
+            )
+        val payload = SettingsJsonParser.parse(json, hardwareJson)
+        assertEquals("fr-FR", payload.selectedLanguage)
+        assertEquals("en-US-Wavenet-D", payload.selectedVoice)
+    }
+
+    @Test
     fun missingVersionThrows() {
         val json = stateJson.replace("\"version\": \"1.0\",", "")
         assertThrows(JSONException::class.java) { SettingsJsonParser.parse(json, hardwareJson) }
